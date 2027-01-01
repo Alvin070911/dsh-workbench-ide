@@ -4,7 +4,10 @@ export type GuardedSaveCode =
   | 'FS_INVALID_PATH'
   | 'FS_NOT_REGULAR_FILE'
   | 'FS_STALE_VERSION'
-  | 'FS_WRITE_FAILED';
+  | 'FS_WRITE_FAILED'
+  | 'FS_NOT_DIRECTORY'
+  | 'FS_FILE_TOO_LARGE'
+  | 'FS_INVALID_TEXT';
 
 export interface GuardedSaveRequest {
   /** Expected absolute Session workspace root from the authoritative file read; Host only compares it. */
