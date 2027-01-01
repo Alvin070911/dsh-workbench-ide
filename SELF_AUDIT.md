@@ -9,18 +9,18 @@
 | P0-1 Typert generation | Complete | Pinned `dsh-v0.4.0-rc.2` source generator; temporary workspace emits Host `./typert` and Client `./remote`. |
 | P0-2 Host Remote | Complete in code | `WorkspaceSaveService` exposes `probe` and `save`, registered through Cordis. |
 | P0-3 Session identity | Complete in code | Remote uses DSH `Session` lookup; Host resolves identity instead of trusting Client cwd/root. |
-| P0-4 Path protection | Complete in code | Relative-path validation, canonical containment, symlink and special-file rejection. |
+| P0-4 Path protection | Complete in code | Relative-path validation, expected workspace-root binding, canonical containment, symlink and special-file rejection. |
 | P0-5 Sandbox verification | Complete in code; runtime pending | Host checks documented sandbox mode and policy; Client capability probe keeps editor read-only if unavailable. |
 | P0-6 Safe filesystem write | Complete in code | Official DSH `Context` / `FileSystem` types, opaque `FsVersion`, `createIfAbsent` / `replaceIfVersion`, per-call policy. |
 | P0-7 Permission checks | Complete in code | Session policy is re-resolved for probe and every write; read-only is denied. |
-| P0-8 Client Remote | Complete in code | Client mounts generated `TYPERT_REMOTE` and connects `SaveCoordinator`. |
+| P0-8 Client Remote | Complete in code | Client loads API Remotes, mounts generated `TYPERT_REMOTE`, and connects `SaveCoordinator`. |
 | P0-9 Save UI | Complete in code | Versioned textarea, Save button, Ctrl/Cmd+S, dirty/saving/conflict/error handling and navigation confirmation. |
 
 ### Latest CI evidence
 
 - Typecheck: pass
 - Build: pass
-- Tests: **30/30 pass**
+- Tests: **34/34 pass**
 - Package whitelist: pass
 - Workflow: [GitHub Actions run #53145614772](https://github.com/Alvin070911/dsh-workbench-ide/actions/runs/53145614772)
 
@@ -28,9 +28,9 @@ Unit tests use deterministic fake DSH context/filesystem adapters. They do not c
 
 ### Remaining P0 acceptance gate
 
-Run the plugin in a real DSH `0.4.0-rc.2` profile and verify:
+Run the plugin in a real DSH `0.4.0-rc.2` profile with API Gateway, API Remotes, Client UI Session/Slots, Typert loader, Session Controller, `dsh-fs-sandbox`, and sandbox policy; verify:
 1. Host Typert loader reads `./typert`; Client `ctx.remote.$mount(TYPERT_REMOTE)` succeeds.
-2. Session Controller resolves the actual Session and rejects cross-Session access.
+2. Session Controller resolves the actual Session and rejects cross-Session access; expected workspace-root assertions prevent a stale cwd from redirecting a save.
 3. `dsh-fs-sandbox` and `sandboxPolicy` are active in that profile.
 4. Existing-file save advances the opaque version; stale writes are rejected without losing the Client buffer.
 5. Read-only policy and missing sandbox backend keep the editor read-only.
