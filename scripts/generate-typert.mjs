@@ -105,7 +105,7 @@ export declare function Remote(exportName: string): RemoteDecorator;
     name: '@deepseek-ai/dsh-session',
     type: 'module',
     exports: { '.': './src/index.ts' },
-  }, null, 2) + '\\n');
+  }, null, 2) + '\n');
   // Compile-time lookup projection only. The runtime package remains DSH's real
   // dsh-session module; this workspace registration lets Typert resolve the
   // Session -> SessionId lookup without treating an npm dependency as a package
