@@ -37,8 +37,30 @@ export function sortWorkspaceEntries<T extends WorkspaceEntry>(entries: readonly
 }
 
 export function unwrapRemote<T>(result: RemoteResultLike<T>): T {
-  if (!result.ok) throw new Error(result.error.message || result.error.code || 'Remote request failed');
+  if (!result.ok) {
+    const error = new Error(result.error.message || result.error.code || 'Remote request failed') as Error & { code?: string };
+    if (result.error.code) error.code = result.error.code;
+    throw error;
+  }
   return result.value;
+}
+
+/** Convert a Host-provided absolute file path to a workspace-relative wire path. */
+export function workspaceRelativePath(root: string, absolutePath: string): string {
+  const windows = /^[A-Za-z]:[\\/]/u.test(root) || root.startsWith('\\\\\\\\');
+  const separator = windows ? '\\\\' : '/';
+  const base = root.replace(/[\\\\/]+$/u, '');
+  const candidate = absolutePath.replace(/[\\\\/]+$/u, '');
+  const prefix = base + separator;
+  const matches = windows
+    ? candidate.toLowerCase().startsWith(prefix.toLowerCase())
+    : candidate.startsWith(prefix);
+  if (!matches) throw new Error('The selected file is outside the Session workspace.');
+  const relative = candidate.slice(prefix.length).replace(/\\\\/gu, '/');
+  if (!relative || relative.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw new Error('The selected file path is invalid.');
+  }
+  return relative;
 }
 
 export function appendPage(previous: string, page: WorkspacePage): string {
