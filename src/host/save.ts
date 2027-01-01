@@ -284,6 +284,29 @@ function resolveMutationPolicy(ctx: Context, session: Session, expectedRoot: str
   return { fs, sandboxPolicy, policy };
 }
 
+function resolveFreshMutationPolicy(
+  sandboxPolicy: Context['sandboxPolicy'],
+  session: Session,
+  initialPolicy: ReturnType<Context['sandboxPolicy']['resolve']>,
+) {
+  let current: ReturnType<Context['sandboxPolicy']['resolve']>;
+  try {
+    current = sandboxPolicy.resolve({ session });
+  } catch {
+    return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy changed or became unavailable before mutation.');
+  }
+  if (!current || !['read-only', 'workspace-write', 'danger-full-access'].includes(current.mode)) {
+    return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy is no longer verifiable before mutation.');
+  }
+  if (current.mode === 'read-only') {
+    return fail('FS_SANDBOX_DENIED', 'The Session became read-only before mutation.');
+  }
+  if (!current.workspaceRoot || !isAbsolute(current.workspaceRoot) || !sameWorkspaceRoot(current.workspaceRoot, initialPolicy.workspaceRoot)) {
+    return fail('FS_STALE_VERSION', 'The Session workspace changed before mutation.');
+  }
+  return current;
+}
+
 async function inspectMutationTarget(
   fs: Context['fs'],
   workspaceRoot: string,
@@ -348,12 +371,7 @@ export async function renameWorkspaceFile(
       return fail('FS_STALE_VERSION', 'The source file changed; reopen it before renaming.');
     }
 
-    let current;
-    try { current = initial.sandboxPolicy.resolve({ session }); }
-    catch { return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy changed or became unavailable before rename.'); }
-    if (!current || current.mode === 'read-only' || !current.workspaceRoot || !sameWorkspaceRoot(current.workspaceRoot, initial.policy.workspaceRoot)) {
-      return fail(current?.mode === 'read-only' ? 'FS_SANDBOX_DENIED' : 'FS_STALE_VERSION', 'The Session policy changed before rename.');
-    }
+    const current = resolveFreshMutationPolicy(initial.sandboxPolicy, session, initial.policy);
     signal?.throwIfAborted();
     const outcome = await initial.fs.moveFile(
       source,
@@ -405,12 +423,7 @@ export async function deleteWorkspaceFile(
     if (!currentInfo || currentInfo.type !== 'file' || currentInfo.version !== request.expectedVersion) {
       return fail('FS_STALE_VERSION', 'The file changed; refresh before deleting it.');
     }
-    let current;
-    try { current = initial.sandboxPolicy.resolve({ session }); }
-    catch { return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy changed or became unavailable before delete.'); }
-    if (!current || current.mode === 'read-only' || !sameWorkspaceRoot(current.workspaceRoot, initial.policy.workspaceRoot)) {
-      return fail(current?.mode === 'read-only' ? 'FS_SANDBOX_DENIED' : 'FS_STALE_VERSION', 'The Session policy changed before deletion.');
-    }
+    const current = resolveFreshMutationPolicy(initial.sandboxPolicy, session, initial.policy);
     signal?.throwIfAborted();
     await initial.fs.deleteFile(target, { version: request.expectedVersion as FsVersion }, signal, current);
     return { deleted: true };
