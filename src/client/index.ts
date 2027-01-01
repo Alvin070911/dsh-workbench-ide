@@ -7,11 +7,11 @@ import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,workspaceRelativeP
 import workbenchCss from'./styles/workbench.css';
 
 export const name=PLUGIN_ID;
-export const inject=['remote','sessions','slots','remote:workspaceFiles'];
+export const inject=['remote','sessions','slots','remote:workspaceFiles','remote:workspaceSave'];
 
 export async function apply(ctx:any):Promise<void>{
  const unmountSaveRemote=await ctx.remote.$mount(TYPERT_REMOTE);
- ctx.effect?.(()=>()=>{void unmountSaveRemote();});
+ ctx.effect?.(()=>async()=>{await unmountSaveRemote();});
  const state=new LayoutStateMachine();
  let approvalPanel:HTMLElement|undefined;
  const queue=new ApprovalQueue(()=>renderApprovals());
