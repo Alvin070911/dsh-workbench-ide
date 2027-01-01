@@ -72,7 +72,9 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let terminalView:any;
   let terminalDetach:(()=>void)|undefined;
   let terminalUnsubscribe:(()=>void)|undefined;
-  let terminalRevision=0;\n  let terminalInstanceCounter=0;\n  const terminalInstances=new Map<string,number>();
+  let terminalRevision=0;
+  let terminalInstanceCounter=0;
+  const terminalInstances=new Map<string,number>();
   const showBottomPanel=(tab:'terminal'|'problems'|'lsp'|'git')=>{
    bottomPanel.hidden=false;terminalPanel.hidden=tab!=='terminal';problemsPanel.hidden=tab!=='problems';lspPanel.hidden=tab!=='lsp';gitPanel.hidden=tab!=='git';
    root.querySelectorAll<HTMLButtonElement>('[data-bottom-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.bottomTab===tab)));
