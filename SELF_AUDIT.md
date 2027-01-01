@@ -1,12 +1,53 @@
 # Self-audit / 自检报告
 
+## Latest status — 2027-01-01: P0 guarded-save implementation
+
+**P0 code path is implemented on `main`. Real DSH Host + Client runtime acceptance is still pending.** Do not interpret CI success as proof that the target user's DSH profile has loaded every required provider.
+
+| P0 | Implementation status | Evidence / behavior |
+|---|---|---|
+| P0-1 Typert generation | Complete | Pinned `dsh-v0.4.0-rc.2` source generator; temporary workspace emits Host `./typert` and Client `./remote`. |
+| P0-2 Host Remote | Complete in code | `WorkspaceSaveService` exposes `probe` and `save`, registered through Cordis. |
+| P0-3 Session identity | Complete in code | Remote uses DSH `Session` lookup; Host resolves identity instead of trusting Client cwd/root. |
+| P0-4 Path protection | Complete in code | Relative-path validation, canonical containment, symlink and special-file rejection. |
+| P0-5 Sandbox verification | Complete in code; runtime pending | Host checks documented sandbox mode and policy; Client capability probe keeps editor read-only if unavailable. |
+| P0-6 Safe filesystem write | Complete in code | Official DSH `Context` / `FileSystem` types, opaque `FsVersion`, `createIfAbsent` / `replaceIfVersion`, per-call policy. |
+| P0-7 Permission checks | Complete in code | Session policy is re-resolved for probe and every write; read-only is denied. |
+| P0-8 Client Remote | Complete in code | Client mounts generated `TYPERT_REMOTE` and connects `SaveCoordinator`. |
+| P0-9 Save UI | Complete in code | Versioned textarea, Save button, Ctrl/Cmd+S, dirty/saving/conflict/error handling and navigation confirmation. |
+
+### Latest CI evidence
+
+- Typecheck: pass
+- Build: pass
+- Tests: **30/30 pass**
+- Package whitelist: pass
+- Workflow: [GitHub Actions run #53145614772](https://github.com/Alvin070911/dsh-workbench-ide/actions/runs/53145614772)
+
+Unit tests use deterministic fake DSH context/filesystem adapters. They do not constitute a real DSH runtime test.
+
+### Remaining P0 acceptance gate
+
+Run the plugin in a real DSH `0.4.0-rc.2` profile and verify:
+1. Host Typert loader reads `./typert`; Client `ctx.remote.$mount(TYPERT_REMOTE)` succeeds.
+2. Session Controller resolves the actual Session and rejects cross-Session access.
+3. `dsh-fs-sandbox` and `sandboxPolicy` are active in that profile.
+4. Existing-file save advances the opaque version; stale writes are rejected without losing the Client buffer.
+5. Read-only policy and missing sandbox backend keep the editor read-only.
+6. Traversal, final/intermediate symlink, workspace escape, cancellation, Session switch and reconnect behave correctly.
+
+The compatibility declaration is therefore intentionally limited to `>=0.4.0-rc.2 <0.4.1-0`. No full DSH runtime version is yet claimed as tested.
+
+> Historical notes below describe earlier checkpoints. Where they conflict with this latest status, this section and `docs/SAFE_FILE_SAVE_DESIGN.md` are authoritative.
+
+
 ## Repository state
 - Target branch: `main` (all implementation commits are directly on main).
 - Package: `dsh-workbench-ide@0.1.0-alpha.1`.
-- DSH compatible range: `>=0.4.0-alpha.0 <0.5.0`; no 0.4.x version is claimed as tested.
+- DSH compatible range: `>=0.4.0-rc.2 <0.4.1-0`; the pinned API contracts are typechecked, but no full DSH runtime version is claimed as tested.
 - Tested DSH versions: none yet. Node engine declaration is copied from the upstream target baseline and must be checked on the installation machine.
 
-## Implemented in this initial scaffold
+## Historical scaffold notes (superseded by latest P0 status above)
 - Cordis Host entry with `apply(ctx, config)`, lifecycle-bound cleanup through `ctx.effect`.
 - Client manifest via `dsh.client.platform=web` and `exports["./client"]`.
 - Fixed protocol constants and handshake response containing the resolved configuration, capabilities, compatibility boolean and warnings.
