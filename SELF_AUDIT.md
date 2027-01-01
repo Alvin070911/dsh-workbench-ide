@@ -24,8 +24,8 @@
 - No actual LSP server is started. Diagnostics are a pluggable seam with static/disabled fallback.
 
 ## Test evidence
-- GitHub Actions verification run **53120806487**: PASS on Node 24.22.3. All steps completed successfully: dependency installation, `npm run typecheck`, `npm run build`, `npm test`, and `npm run pack:check`.
-- Validated commit: `5d8b3c66fa9c736beccc34447177d7b1e6ab5f487c881f54fcc5f82eede53092`. The later audit-only documentation update does not change executable source.
+- GitHub Actions verification run **53120942477**: PASS on Node 24.22.3. All steps completed successfully: dependency installation, `npm run typecheck`, `npm run build`, `npm test`, and `npm run pack:check`.
+- Validated commit: `ecb51116af8d0b51767041d3381a6c983d69311e036a7ae75276ab746daa64f0` (includes the native approval initialization correction, read-only workspace adapter, and Agent-owned terminal adapter).
 - Earlier local targeted Host/shared/layout checks also passed; the GitHub Actions run is the authoritative full verification for the tested commit.
 - Initial CI attempts failed before code execution because this repository uses SHA-256 Git object IDs while the runner initialized SHA-1. The workflow now configures `init.defaultObjectFormat=sha256` before checkout; the successful run confirms this fix.
 - Real DSH 0.4.x runtime integration remains unverified. Passing build/tests do not establish Host loading, Client mounting, actual workspace permission enforcement, PTY operation, or the interactive approval answerer.
