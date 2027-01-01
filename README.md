@@ -22,11 +22,11 @@
 - 现有文件使用读取时获得的 opaque version 做乐观并发保护；Host 对新文件使用 `createIfAbsent`，对已有文件使用 `replaceIfVersion`。UI 通过 Host Remote 提供带版本守卫的新建文件、重命名和删除操作；目前不提供新建目录（锁定的 DSH FileSystem API 没有目录创建原语）。
 - Host 会检查中间路径段符号链接、写入前重新解析 Session 策略，并限制编辑器文本保存为最大 2 MiB 的合法 UTF-8（拒绝 NUL/非法 surrogate）；二进制文件不开放文本保存。保存、重命名和删除在真正调用文件系统前均会重新验证 Session 策略，未知/只读策略及 workspace root 漂移一律拒绝。
 - Explorer 名称/内容搜索结果支持清除、数量摘要和点击跳转；内容匹配会打开文件并定位到匹配行。
-- Terminal 面板接入 DSH `webTerminals` Client 服务和 Host `terminalController` Remote，可创建/恢复 Session 终端、发送命令、关闭终端。当前是基础文本屏幕渲染，尚未接入 xterm.js 的完整 ANSI/尺寸/IME 交互体验。
+- Terminal 面板接入 DSH `webTerminals` Client 服务和 `TerminalView`，使用 xterm.js 6 + FitAddon 解析 ANSI/VT 输出、处理键盘输入、同步终端尺寸，并增加中文/日文 IME 组合提交补偿；终端生命周期仍由 DSH Terminal Controller 管理。IME 补偿、TUI 和不同浏览器输入法仍需真实 DSH 实机验收。
 - Git 面板通过 Session-scoped Host Remote 执行固定参数的只读 Git 命令，展示分支、工作区状态、unstaged diff 和 staged diff。不会修改索引、工作树或 refs；Stage/Commit 暂未开放，因为当前 DSH 集成没有已验证的 Git 写入审批/沙箱能力。
-- Problems 面板目前提供 JSON/JSONC 语法错误，以及保存冲突/保存错误提示；不是完整 TypeScript/JavaScript 编译器诊断。
-- LSP 面板通过 Session-scoped Host Remote 调用 DSH `ctx.lsp.query()`，支持 Definition、References、Implementation 和 Hover。它依赖部署方已注册适用语言的 LSP Provider；插件不会自行安装或启动语言服务器。
-- 仍未完成：目录创建（固定 DSH FileSystem API 无 mkdir 原语）、Git Stage/Commit、完整 xterm 终端体验、全语言 Problems/Diagnostics、LSP 自动配置/启动、Trajectory、完整动态状态消息本地化，以及真实 DSH Host/Client 实机验收。
+- Problems 面板从 CodeMirror 语言解析树提取语法错误，覆盖当前已加载的 JS/TS/JSX/TSX、JSON/JSONC、HTML/XML、CSS、Markdown、Python 语言模式，并显示行号/跳转；另显示保存冲突/保存错误。它不是编译器、类型检查器或 Lint，尚无语义诊断。
+- LSP 面板通过 Session-scoped Host Remote 调用 DSH `ctx.lsp.query()`，支持 Definition、References、Implementation 和 Hover。可按 [DSH 运行时集成指南](docs/DSH_RUNTIME_ACCEPTANCE.md#lsp-provider-配置) 安装并配置官方 `dsh-lsp-stdio` Provider；语言服务器仍由部署方安装/配置。DSH 0.4.0-rc.2 LSP seam 没有 Diagnostics 操作，因此 Problems 不会伪造 LSP 诊断。
+- 仍未完成：目录创建（固定 DSH FileSystem API 无 mkdir 原语）、经过沙箱和审批的 Git Stage/Commit、编译器/类型检查/Lint 级 Problems 诊断、LSP Diagnostics（上游 seam 不支持）、Provider 自动安装/语言服务器安装、Trajectory、完整动态状态消息本地化，以及真实 DSH Host/Client 实机验收。
 
 ## 安全保存链路
 
@@ -57,6 +57,8 @@ Typert 生成脚本从固定的 DSH 源码 tag `dsh-v0.4.0-rc.2` 读取生成器
 GitHub Actions 对 `main` 运行 Typecheck、Build、单元测试和 Package whitelist。请以本页 Actions 链接中与当前 `main` SHA 对应的最新完整成功运行作为验收证据；这些 CI 步骤不启动真实 DSH Host/Client profile。
 
 [查看 GitHub Actions](https://github.com/Alvin070911/dsh-workbench-ide/actions)
+
+[DSH 0.4.0-rc.2 运行时集成与实机验收清单](docs/DSH_RUNTIME_ACCEPTANCE.md)
 
 ## 实机验收仍需完成
 
