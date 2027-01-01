@@ -75,7 +75,7 @@ test('loading another session aborts an in-flight save without changing the new 
 });
 
 
-import { saveWorkspaceFile, probeWorkspaceSave, GuardedSaveError } from '../dist/host/host/save.js';
+import { saveWorkspaceFile, probeWorkspaceSave, GuardedSaveError } from '../dist/host/save.js';
 
 function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write', root = '/workspace', files = new Map(), failWrite } = {}) {
   const writes = [];
