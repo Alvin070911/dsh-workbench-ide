@@ -1,4 +1,8 @@
 import { isAbsolute } from 'node:path';
+import type { Context } from '@deepseek-ai/cordis';
+import type { Session } from '@deepseek-ai/dsh-session';
+import type {} from '@deepseek-ai/dsh-fs';
+import type {} from '@deepseek-ai/dsh-sandbox-policy';
 
 export type GuardedSaveCode =
   | 'FS_SANDBOX_UNAVAILABLE'
@@ -28,47 +32,6 @@ export interface GuardedSaveResult {
   version: string;
 }
 
-interface FsTarget {
-  displayPath: string;
-  targetKey: unknown;
-}
-
-interface FsInfo {
-  version: string;
-  type: 'file' | 'directory' | 'other';
-}
-
-interface FsPathInfo {
-  type: 'file' | 'directory' | 'symlink' | 'other';
-}
-
-interface SandboxPolicy {
-  mode: 'read-only' | 'workspace-write' | 'danger-full-access';
-  workspaceRoot: string;
-  [key: string]: unknown;
-}
-
-interface GuardedFileSystem {
-  /** Undefined is the documented capability fact for a non-sandboxing backend. */
-  readonly sandboxMode?: string;
-  resolve(path: string, options?: { cwd?: string; signal?: AbortSignal }): Promise<FsTarget>;
-  contains(parent: FsTarget, child: FsTarget): boolean;
-  lstat(path: string, options?: { cwd?: string }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;
-  stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;
-  writeText(
-    target: FsTarget,
-    content: string,
-    expected: { kind: 'createIfAbsent' } | { kind: 'replaceIfVersion'; version: string },
-    signal?: AbortSignal,
-    sandboxPolicy?: SandboxPolicy,
-  ): Promise<{ version: string }>;
-}
-
-export interface GuardedSaveContext {
-  fs?: GuardedFileSystem;
-  sandboxPolicy?: { resolve(options: { session: object }): SandboxPolicy };
-}
-
 function fail(code: GuardedSaveCode, message: string): never {
   throw new GuardedSaveError(code, message);
 }
@@ -91,23 +54,30 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * Save through DSH's sandbox-enforcing filesystem only. The Session object must
- * come from Typert's Host lookup resolver, never from a client-supplied root.
+ * Save through DSH's real FileSystem and SandboxPolicy contracts. The Session
+ * parameter is resolved by Typert's Host lookup; no client-supplied root is trusted.
  */
 export async function saveWorkspaceFile(
-  ctx: GuardedSaveContext,
-  session: object,
+  ctx: Context,
+  session: Session,
   request: GuardedSaveRequest,
   signal?: AbortSignal,
 ): Promise<GuardedSaveResult> {
   signal?.throwIfAborted();
-  const fs = ctx.fs;
-  const sandboxPolicy = ctx.sandboxPolicy;
-  if (!fs || !['read-only', 'workspace-write', 'danger-full-access'].includes(fs.sandboxMode ?? '') || !sandboxPolicy) {
+
+  let fs: Context['fs'] | undefined;
+  let sandboxPolicy: Context['sandboxPolicy'] | undefined;
+  try {
+    fs = ctx.fs;
+    sandboxPolicy = ctx.sandboxPolicy;
+  } catch {
+    return fail('FS_SANDBOX_UNAVAILABLE', 'The DSH sandbox-enforcing filesystem is unavailable.');
+  }
+  if (!fs || fs.sandboxMode === undefined || !sandboxPolicy) {
     return fail('FS_SANDBOX_UNAVAILABLE', 'The DSH sandbox-enforcing filesystem is unavailable.');
   }
 
-  if (!session || typeof (session as { id?: unknown }).id !== 'string' || !(session as { id: string }).id) {
+  if (!session || typeof session.id !== 'string' || !session.id) {
     return fail('FS_SANDBOX_DENIED', 'A Host-resolved Session identity is required.');
   }
   if (!request || typeof request !== 'object') {
@@ -141,7 +111,9 @@ export async function saveWorkspaceFile(
       return fail('FS_NOT_REGULAR_FILE', 'Only regular files can be saved.');
     }
 
-    const target = await fs.resolve(relativePath, signal ? { cwd: policy.workspaceRoot, signal } : { cwd: policy.workspaceRoot });
+    const target = await fs.resolve(relativePath, signal
+      ? { cwd: policy.workspaceRoot, signal }
+      : { cwd: policy.workspaceRoot });
     if (!fs.contains(root, target)) {
       return fail('FS_SANDBOX_DENIED', 'The target resolves outside the Session workspace.');
     }
