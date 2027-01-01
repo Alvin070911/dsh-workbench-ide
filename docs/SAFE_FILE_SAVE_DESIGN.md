@@ -12,7 +12,7 @@ The implementation is pinned to DSH source tag `dsh-v0.4.0-rc.2`; do not widen t
 
 - Read path: Client uses the official read-only `remote:workspaceFiles` API.
 - Write path: a generated Typert Remote namespace named `workspaceSave`.
-- Host service: `WorkspaceSaveService`, registered through Cordis and described by generated `./typert`.
+- Host service: `WorkspaceSaveService`, registered through Cordis and described by generated `./typert`. The Host plugin injects `fs` and `sandboxPolicy` explicitly; `dsh-fs-sandbox` itself declares `static inject = ['sandboxPolicy']` in the pinned source.
 - Client contribution: generated `./remote`, mounted through `ctx.remote.$mount(TYPERT_REMOTE)`.
 - Public Remote payload types live at the package's non-root `./types` type subpath.
 - Session identity: the Remote method accepts DSH `Session` as a Typert lookup. The Gateway resolves the actual Session on Host. Client also sends the workspace root from its read snapshot as an expected-root assertion only; Host compares it with the current policy root and never uses the Client value to resolve a filesystem path.
@@ -33,7 +33,7 @@ The protocol and Session shims are compile-time generator inputs only. Runtime c
 
 Before enabling the editor, Client calls `workspaceSave.probe(sessionId, signal)`. Host checks:
 
-- `ctx.fs` exists and reports one of the documented DSH sandbox modes.
+- the Host plugin has injected the `fs` and `sandboxPolicy` services; `ctx.fs` exists and reports one of the documented DSH sandbox modes.
 - `ctx.sandboxPolicy` is available.
 - The Session identity was resolved by the Host lookup.
 - The current Session policy is valid and is not `read-only`.
