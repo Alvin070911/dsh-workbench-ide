@@ -167,3 +167,13 @@ test('guarded save propagates cancellation before publication', async () => {
   await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { path: 'a.ts', content: 'x', expectedVersion: null }, controller.signal));
   assert.equal(writes.length, 0);
 });
+
+test('guarded save rejects an unverified sandbox backend mode and missing Session identity', async () => {
+  const unknown = saveContext({ sandboxMode: 'unconfined' });
+  await assert.rejects(saveWorkspaceFile(unknown.ctx, { id: 'session-1' }, { path: 'a.txt', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_UNAVAILABLE');
+
+  const valid = saveContext();
+  await assert.rejects(saveWorkspaceFile(valid.ctx, {}, { path: 'a.txt', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED');
+});
