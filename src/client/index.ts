@@ -126,7 +126,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    }
    const save=activeCoordinator()?.state;
    if(save?.status==='conflict')problems.push({message:'File changed on disk; reload before saving.',severity:'warning'});
-   if(save?.status==='error')problems.push({message:save.error,severity:'error'});
+   if(save?.status==='error')problems.push({message:save.message,severity:'error'});
    if(!problems.length){const empty=document.createElement('p');empty.className='dsh-wb-tree-message';empty.textContent='No supported diagnostics for the active file.';problemsPanel.append(empty);return;}
    for(const problem of problems){
     const button=document.createElement('button');button.type='button';button.className='dsh-wb-problem-row';button.textContent=(problem.severity==='error'?'● ':problem.severity==='warning'?'▲ ':'ℹ ')+(problem.line?'Line '+problem.line+': ':'')+problem.message;
