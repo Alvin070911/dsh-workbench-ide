@@ -1,0 +1,18 @@
+# Host is the configuration source of truth; Client reads resolvedConfig through handshake RPC.
+# hardGuardCommands are preliminary screening only, never a sandbox or approval replacement.
+- id: dsh-workbench-ide
+  name: dsh-workbench-ide
+  inject: [connection, webServer]
+  config:
+    defaultMode: ide
+    restoreLayoutSnapshot: true
+    approvalMode: auto-policy
+    approvalUnavailableFallback: manual
+    allowBypass: false
+    hardGuardCommands: ['rm -rf /', 'sudo ', 'mkfs', 'dd if=', 'shutdown', 'reboot', 'curl * | sh', 'wget * | sh']
+    editorEngine: auto
+    inlineCompletionEnabled: false
+    terminal: { enabled: true, mode: managed-shell }
+    diagnostics: { enabled: true, preferLsp: true }
+    locale: auto
+    showNativeViewFallback: true

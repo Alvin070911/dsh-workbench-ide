@@ -1,1 +1,48 @@
-# dsh-workbench-ide
+# DSH Workbench IDE 插件 / DSH Workbench IDE
+
+这是安装在 DeepSeek Harness 内部的 Cordis 双端插件（Host + Client），不是 VS Code 扩展、独立程序或 DSH 核心补丁。不修改任何 `@deepseek-ai/*` 核心源码。
+
+## 兼容性 / Compatibility
+
+- **compatible range:** `>=0.4.0-alpha.0 <0.5.0`；目标范围不代表全部版本已验证。
+- **tested versions:** 尚未在真实 DSH 环境实测；开发参考 `v0.4.1-alpha.1` / `0.4.0-rc.1`。
+- Node engines `^24.22.3 || >=26.13.1` 参考上游声明，发布前按本机版本核对。
+- Client 入口采用 `dsh.client.platform: web` + `exports["./client"]`。官方 Client Modules 文档说明此声明和导出约定，Client 模块由宿主加载器扫描；仍须对目标 0.4.x 实机验证 lazy-CJS 产物格式。
+
+## 功能与边界
+
+当前工程实现 Agent/IDE 模式状态机、布局快照、CodeMirror 6 构建配置、Host 能力探测、审批规则与降级、终端/诊断适配器、协议握手及工作台 UI 骨架。多会话、Trajectory、Git/Diff、LSP 启动和完整终端交互为后续集成项，不宣称已经全部实现。Inline Completion 默认关闭；Monaco 不打包。
+
+## 安全审批
+
+默认 `approvalMode: auto-policy`、`approvalUnavailableFallback: manual`、`allowBypass: false`。审批服务不可用时强制 manual 并拒绝操作。hard guard 仅初筛，命中需人工审批/宿主策略拒绝。bypass 不得绕过 DSH 沙箱或工作区权限。
+
+**重要限制：** 正式审批 hook 的准确服务名和签名必须按目标 DSH 安装版本探测。本版不会伪造 hook；未确认时 fail-closed，因此不能声称已经接入所有 0.4.x 审批实现。
+
+## 开发与校验
+
+```bash
+npm install
+npm run typecheck
+npm run build
+npm test
+npm run pack:check
+```
+
+CLI 示例以本机 `dsh plugin --help`、`dsh web --help` 为准。可用 `dsh --profile web --dump-config` 检查实际配置树。
+
+## 协议
+
+固定 RPC 通道 `/dsh-workbench-ide/v1`，协议版本 `1.0.0`。Host 是配置单一真源，握手返回完整 resolvedConfig；版本不兼容时返回 `compatible: false` 和 warnings。
+
+## 自检报告
+
+已实现：协议、配置解析、bypass 降级、审批不可用 fail-closed、hard guard、能力探测、终端/诊断降级、布局状态机、CodeMirror 依赖及 bundle 构建、npm pack 白名单脚本。
+
+尚未验证：真实 DSH 0.4.x 加载、connection RPC 签名、正式审批 hook、Workbench Slot 名称、workspace/shell API 签名、真实 PTY、LSP 启动、完整多会话/Trajectory/Git/Diff UI。所有 npm 命令必须在目标 Node/npm 环境运行后才能标记通过。
+
+Client 入口依据：官方 Client Modules 文档要求 `dsh.client`（`platform: web`）与 `exports["./client"]`；没有增加未经证实的入口字段。
+
+## License
+
+MIT，发布前由仓库所有者最终确认；若需私有未授权分发，将 package license 与 LICENSE 同步设为 UNLICENSED。
