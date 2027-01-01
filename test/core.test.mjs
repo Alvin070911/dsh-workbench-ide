@@ -3,8 +3,9 @@ test('approval queue only resolves after an explicit one-shot decision',async()=
 test('approval queue abort and disposal fail closed',async()=>{const q=new ApprovalQueue();const controller=new AbortController();const aborted=q.ask({toolName:'shell.exec',signal:controller.signal},'session-b');controller.abort();assert.equal(await aborted,'cancelled');const pending=q.ask({toolName:'fs.write'},'session-c');q.dispose();assert.equal(await pending,'cancelled');assert.equal(q.pending.length,0)});
 test('already-aborted approval never enters the pending queue',async()=>{const q=new ApprovalQueue();const controller=new AbortController();controller.abort();assert.equal(await q.ask({toolName:'tool',signal:controller.signal},'session-d'),'cancelled');assert.equal(q.pending.length,0)});
 
-import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote}from'../dist/client/client/workspace.js';
+import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,workspaceRelativePath}from'../dist/client/client/workspace.js';
 test('workspace child paths preserve POSIX and Windows roots and reject traversal-like names',()=>{assert.equal(childPath('/work/app','src'),'/work/app/src');assert.equal(childPath('C:\\work\\app','src'),'C:\\work\\app\\src');assert.throws(()=>childPath('/work','..'));assert.throws(()=>childPath('/work','a/b'));});
+test('workspace save paths are relative and cannot escape the Session root',()=>{assert.equal(workspaceRelativePath('/work/app','/work/app/src/a.ts'),'src/a.ts');assert.equal(workspaceRelativePath(String.raw`C:\\work\\app`,String.raw`C:\\work\\app\\src\\a.ts`),'src/a.ts');assert.throws(()=>workspaceRelativePath('/work/app','/work/other/a.ts'));});
 test('workspace entries sort directories before files with natural case-insensitive order',()=>{const entries=[{name:'file10',type:'file'},{name:'z',type:'directory'},{name:'file2',type:'file'},{name:'A',type:'directory'},{name:'link',type:'other'}];assert.deepEqual(sortWorkspaceEntries(entries).map(x=>x.name),['A','z','file2','file10','link']);});
 test('workspace Remote results unwrap values and surface failures',()=>{assert.deepEqual(unwrapRemote({ok:true,value:{entries:[]}}),{entries:[]});assert.throws(()=>unwrapRemote({ok:false,error:{code:'workspace-file/outside-workspace',message:'outside'}}),/outside/);});
 test('paged workspace text appends without losing page boundaries',()=>{assert.equal(appendPage('',{offset:1,text:'one',lines:1,eof:false}),'one');assert.equal(appendPage('one',{offset:2,text:'two',lines:1,eof:true}),'one\\ntwo');});
@@ -20,6 +21,15 @@ test('save coordinator uses optimistic versions and marks a successful save clea
   assert.deepEqual(requests[0], { sessionId: 's1', path: '/work/a.ts', content: 'after', expectedVersion: 'v1' });
   assert.equal(coordinator.state.status, 'clean');
   assert.equal(coordinator.state.document.version, 'v2');
+});
+
+test('save coordinator clears a confirmed-discard buffer and aborts pending work', async () => {
+  const coordinator = new SaveCoordinator({ save: async () => ({ operation: 'update', version: 'v2' }) });
+  coordinator.load({ sessionId: 's1', path: 'src/a.ts', content: 'base', version: 'v1' });
+  coordinator.edit('unsaved');
+  coordinator.clear();
+  assert.equal(coordinator.state.status, 'empty');
+  assert.equal(await coordinator.save(), false);
 });
 
 test('save coordinator preserves dirty content on stale-version conflict', async () => {
