@@ -80,3 +80,72 @@ export function appendPage(previous: string, page: WorkspacePage): string {
   if (!page.text) return previous;
   return previous + '\n' + page.text;
 }
+export interface WorkspaceNameMatch {
+  path: string;
+  relativePath: string;
+  type: 'file' | 'directory';
+}
+export interface WorkspaceNameSearchResult {
+  matches: WorkspaceNameMatch[];
+  directoriesVisited: number;
+  entriesVisited: number;
+  truncated: boolean;
+}
+export interface WorkspaceNameSearchLimits {
+  maxDirectories?: number;
+  maxEntries?: number;
+  maxDepth?: number;
+}
+
+/**
+ * Recursively searches workspace entry names only. It never reads file contents
+ * and refuses to traverse unsupported entries (including symbolic links).
+ */
+export async function searchWorkspaceNames(
+  workspaceRoot: string,
+  query: string,
+  list: (path: string, signal?: AbortSignal) => Promise<WorkspaceListing>,
+  signal?: AbortSignal,
+  limits: WorkspaceNameSearchLimits = {},
+): Promise<WorkspaceNameSearchResult> {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!workspaceRoot || !needle) {
+    return { matches: [], directoriesVisited: 0, entriesVisited: 0, truncated: false };
+  }
+  const maxDirectories = Math.max(1, Math.min(2000, limits.maxDirectories ?? 200));
+  const maxEntries = Math.max(1, Math.min(50000, limits.maxEntries ?? 5000));
+  const maxDepth = Math.max(0, Math.min(64, limits.maxDepth ?? 16));
+  const pending: Array<{ path: string; depth: number }> = [{ path: workspaceRoot, depth: 0 }];
+  const visited = new Set<string>();
+  const matches: WorkspaceNameMatch[] = [];
+  let entriesVisited = 0;
+  let truncated = false;
+
+  while (pending.length && visited.size < maxDirectories && entriesVisited < maxEntries) {
+    signal?.throwIfAborted();
+    const current = pending.shift()!;
+    if (visited.has(current.path) || current.depth > maxDepth) continue;
+    visited.add(current.path);
+    const listing = await list(current.path, signal);
+    signal?.throwIfAborted();
+    if (listing.truncated) truncated = true;
+
+    for (const entry of listing.entries) {
+      signal?.throwIfAborted();
+      entriesVisited++;
+      const path = childPath(current.path, entry.name);
+      if ((entry.type === 'file' || entry.type === 'directory') && entry.name.toLocaleLowerCase().includes(needle)) {
+        const relativePath = path.slice(workspaceRoot.replace(/[\\/]+$/u, '').length).replace(/^[\\/]/u, '');
+        matches.push({ path, relativePath, type: entry.type });
+      }
+      if (entry.type === 'directory' && current.depth < maxDepth) pending.push({ path, depth: current.depth + 1 });
+      if (entriesVisited >= maxEntries) {
+        truncated = true;
+        break;
+      }
+    }
+  }
+  if (pending.length || visited.size >= maxDirectories) truncated = true;
+  matches.sort((a, b) => a.relativePath.localeCompare(b.relativePath, undefined, { numeric: true, sensitivity: 'base' }));
+  return { matches, directoriesVisited: visited.size, entriesVisited, truncated };
+}
