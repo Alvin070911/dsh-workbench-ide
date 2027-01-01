@@ -101,7 +101,7 @@ function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write'
 }
 
 test('guarded save requires a sandbox-enforcing filesystem backend', async () => {
-  const { ctx } = saveContext({ sandboxMode: undefined });
+  const { ctx } = saveContext({ sandboxMode: '' });
   await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { path: 'a.txt', content: 'x', expectedVersion: null }),
     error => error instanceof GuardedSaveError && error.code === 'FS_SANDBOX_UNAVAILABLE');
 });
