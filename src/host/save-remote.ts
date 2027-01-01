@@ -10,6 +10,8 @@ import type { GuardedSaveCapability, GuardedSaveRequest, GuardedSaveResult } fro
  * receives the authoritative Session object resolved by DSH's Session Controller.
  */
 export class WorkspaceSaveService extends TypertRemoteService {
+  static inject = ['typert', 'fs', 'sandboxPolicy'];
+
   constructor(ctx: Context) {
     super(ctx, 'workspaceSave');
   }
