@@ -84,3 +84,21 @@ test('storage quota errors return false and leave the caller with safe defaults'
   assert.equal(store.save('session-a', '/work', defaultWorkspacePreferences()), false);
   assert.equal(store.clear('session-a', '/work'), false);
 });
+
+test('workspace preference round-trip preserves layout widths and mode', () => {
+  const storage = new MemoryStorage();
+  const store = new WorkspacePreferenceStore(storage);
+  const value = {
+    ...defaultWorkspacePreferences(),
+    explorerWidth: 410,
+    chatWidth: 305,
+    bottomHeight: 240,
+    mode: 'agent',
+  };
+  assert.equal(store.save('session-layout', '/work', value), true);
+  const restored = store.load('session-layout', '/work');
+  assert.equal(restored.explorerWidth, 410);
+  assert.equal(restored.chatWidth, 305);
+  assert.equal(restored.bottomHeight, 240);
+  assert.equal(restored.mode, 'agent');
+});
