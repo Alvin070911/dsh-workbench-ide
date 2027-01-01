@@ -466,6 +466,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(id!==activeSessionId&&activeSessionId&&workspaceRoot)saveWorkspacePreferences();
    if(id!==activeSessionId&&hasUnsaved()&&!window.confirm('Discard unsaved changes in all open files from this Session?')){sessionSelect.value=activeSessionId??'';return;}
    if(id!==activeSessionId){
+    stopTerminalView();terminalScreen.textContent='';
     for(const coordinator of coordinators.values())coordinator.dispose();
     coordinators.clear();originalContent.clear();tabPaths.splice(0);activeKey=undefined;
    }
