@@ -77,7 +77,7 @@ function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write'
     },
     contains(parent, child) { return child.displayPath === parent.displayPath || child.displayPath.startsWith((parent.displayPath.endsWith('/') ? parent.displayPath.slice(0, -1) : parent.displayPath) + '/'); },
     async lstat(path, options = {}) {
-      const full = options.cwd.replace(/\\/$/, '') + '/' + path;
+      const full = (options.cwd.endsWith('/') ? options.cwd.slice(0, -1) : options.cwd) + '/' + path;
       return files.has(full) ? { type: files.get(full).type ?? 'file' } : undefined;
     },
     async stat(target) { return files.get(target.displayPath); },
