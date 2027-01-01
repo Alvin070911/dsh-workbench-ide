@@ -9,7 +9,7 @@ interface LspQueryServiceLike {
 
 /** Session-bound, read-only proxy to DSH's optional LSP capability. */
 export class WorkspaceLspService extends TypertRemoteService {
-  static inject = ['typert', 'fs', 'lsp'];
+  static inject = ['typert', 'fs', 'lsp', 'sandboxPolicy'];
 
   constructor(ctx: Context) {
     super(ctx, 'workspaceLsp');
