@@ -10,6 +10,9 @@ import{translate,type Locale}from'../shared/i18n/index.js';
 import{ApprovalQueue}from'./approval.js';
 import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,sameWorkspaceRoot,workspaceRelativePath,searchWorkspaceNames as findWorkspaceNames,searchWorkspaceContent as findWorkspaceContent,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
 import workbenchCss from'./styles/workbench.css';
+import {Terminal} from'@xterm/xterm';
+import {FitAddon} from'@xterm/addon-fit';
+import xtermCss from'@xterm/xterm/css/xterm.css';
 
 export const name=PLUGIN_ID;
 export const inject=['remote','sessions','slots','remote:workspaceFiles'];
@@ -74,6 +77,11 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let terminalDetach:(()=>void)|undefined;
   let terminalUnsubscribe:(()=>void)|undefined;
   let terminalRevision=0;
+  let terminalEmulator:Terminal|undefined;
+  let terminalFit:FitAddon|undefined;
+  let terminalResizeObserver:ResizeObserver|undefined;
+  let terminalDataSubscription:{dispose():void}|undefined;
+  let terminalGestureAt=Number.NEGATIVE_INFINITY;
   let terminalInstanceCounter=0;
   const terminalInstances=new Map<string,number>();
   const showBottomPanel=(tab:'terminal'|'problems'|'lsp'|'git')=>{
@@ -83,7 +91,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(tab==='terminal'&&!terminalView)startTerminal();
   };
   const stopTerminalView=()=>{
-   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalView=undefined;terminalRevision=0;
+   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalRevision=0;
   };
   const renderTerminal=()=>{
    if(!terminalView)return;
@@ -92,10 +100,10 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    const render=state.render;
    if(render&&render.revision!==terminalRevision){
     terminalRevision=render.revision;
-    if(render.frame.type==='snapshot')terminalScreen.textContent=render.frame.screen;
-    else if(render.frame.type==='output')terminalScreen.textContent+=render.frame.data;
-    terminalView.acknowledge(render.revision);
-    terminalScreen.scrollTop=terminalScreen.scrollHeight;
+    if(!terminalEmulator){terminalView.acknowledge(render.revision);return;}
+    const frame=render.frame;
+    if(frame.type==='snapshot'){terminalEmulator.reset();terminalEmulator.write(frame.screen,()=>terminalView?.acknowledge(render.revision));}
+    else terminalEmulator.write(frame.data,()=>terminalView?.acknowledge(render.revision));
    }
   };
   const startTerminal=()=>{
@@ -105,8 +113,16 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     terminalState.textContent=translate(currentLocale,'terminalUnavailable');return;
    }
    try{
+    if(!document.getElementById('dsh-wb-xterm-style')){const style=document.createElement('style');style.id='dsh-wb-xterm-style';style.textContent=xtermCss;document.head.append(style);}
     const id='workbench-terminal-'+activeSessionId;
     terminalView=terminals.view(activeSessionId,'dsh-workbench-ide-terminal',id);
+    const emulator=new Terminal({cursorBlink:true,convertEol:false,scrollback:5000,fontSize:13,fontFamily:'ui-monospace, SFMono-Regular, Consolas, monospace',theme:{background:'#0d1117',foreground:'#e6edf3',cursor:'#e6edf3',selectionBackground:'#264f78'}});
+    const fit=new FitAddon();emulator.loadAddon(fit);terminalScreen.replaceChildren();emulator.open(terminalScreen);terminalEmulator=emulator;terminalFit=fit;
+    const markGesture=()=>{terminalGestureAt=performance.now();};
+    for(const type of ['keydown','beforeinput','paste','compositionend','drop','mousedown','touchstart'])terminalScreen.addEventListener(type,markGesture,{capture:true,passive:true});
+    terminalDataSubscription=emulator.onData(data=>{const typed=performance.now()-terminalGestureAt<250&&!['\\x1b[I','\\x1b[O'].includes(data);terminalView?.write(data,typed);});
+    const resize=()=>{if(!terminalFit||!terminalEmulator||terminalScreen.clientWidth===0||terminalScreen.clientHeight===0)return;try{terminalFit.fit();terminalView?.resize(terminalEmulator.cols,terminalEmulator.rows);}catch{/* The panel may be between hidden and visible layout states. */}};
+    terminalResizeObserver=new ResizeObserver(resize);terminalResizeObserver.observe(terminalScreen);requestAnimationFrame(resize);
     terminalUnsubscribe=terminalView.state.subscribe(renderTerminal);
     terminalDetach=terminalView.mount();
     renderTerminal();
