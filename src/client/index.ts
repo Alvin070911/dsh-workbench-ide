@@ -57,7 +57,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.addEventListener('click',()=>{const mode=button.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:preferences.explorerWidth,chatWidth:preferences.chatWidth,bottomHeight:preferences.bottomHeight,openTabs:tabPaths,activeFile:selectedFile??null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;saveWorkspacePreferences();}));
   const status=root.querySelector<HTMLElement>('.dsh-wb-status')!;
   const request={pluginId:PLUGIN_ID,protocolVersion:PROTOCOL_VERSION,clientBuild:'0.1.0-alpha.1'};
-  fetch(RPC_CHANNEL,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(request)}).then(async response=>{if(!response.ok)throw new Error('handshake HTTP '+response.status);return response.json();}).then((result:any)=>{status.textContent=result?.compatible?'Connected':'Protocol mismatch — native view available';}).catch(()=>{status.textContent='Host unavailable — read-only fallback';});
+  fetch(RPC_CHANNEL,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(request)}).then(async response=>{if(!response.ok)throw new Error('handshake HTTP '+response.status);return response.json();}).then((result:any)=>{status.textContent=translate(localeSelect.value as Locale,result?.compatible?'connected':'protocolMismatch');}).catch(()=>{status.textContent=translate(localeSelect.value as Locale,'hostUnavailable');});
 
   const sessionSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-explorer-head select')!;
   const themeSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-theme')!;
@@ -118,7 +118,22 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const saveWorkspacePreferences=()=>{if(!activeSessionId||!workspaceRoot)return;preferences={...preferences,openTabs:[...tabPaths],activeFile:selectedFile??null,expandedDirectories:[...expanded],fontSize,lineWrap,bottomHeight:Number(bottomHeightSelect.value),theme:themeSelect.value as 'system'|'light'|'dark',locale:localeSelect.value as Locale,mode:state.currentMode,explorerWidth:Number(explorerWidthSelect.value),chatWidth:Number(chatWidthSelect.value)};preferenceStore.save(activeSessionId,workspaceRoot,preferences);};
   const applyTheme=()=>{const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.theme=themeSelect.value;};
   const applyLayout=()=>{const body=root.querySelector<HTMLElement>('.dsh-wb-body');if(body){body.style.setProperty('--dsh-wb-explorer-width',preferences.explorerWidth+'px');body.style.setProperty('--dsh-wb-chat-width',preferences.chatWidth+'px');body.style.setProperty('--dsh-wb-bottom-height',preferences.bottomHeight+'px');}};
-  const applyLocale=()=>{const locale=localeSelect.value as Locale;const set=(selector:string,key:Parameters<typeof translate>[1])=>{const element=root.querySelector<HTMLElement>(selector);if(element)element.textContent=translate(locale,key);};set('.dsh-wb-explorer-label','explorer');set('.dsh-wb-mode-agent','agent');set('.dsh-wb-mode-ide','ide');set('.dsh-wb-save','save');set('.dsh-wb-workspace-search','searchWorkspace');set('.dsh-wb-terminal','terminal');set('.dsh-wb-problems','problems');for(const [name,key] of [['new-file','newFile'],['rename','rename'],['delete','delete'],['undo','undo'],['redo','redo'],['wrap','wrap'],['diff','diff'],['restore-draft','restoreDraft']] as const){const element=root.querySelector<HTMLButtonElement>(`[data-editor-action="${name}"]`);if(element)element.textContent=translate(locale,key);}const chat=root.querySelector<HTMLElement>('.dsh-wb-chat');if(chat)chat.textContent=translate(locale,'chat');treeSearch.placeholder=translate(locale,'filterDirectory');treeSearch.setAttribute('aria-label',translate(locale,'filterDirectory'));const labels=root.querySelectorAll<HTMLElement>('.dsh-wb-setting');if(labels[0])labels[0].firstChild!.textContent=translate(locale,'theme');if(labels[1])labels[1].firstChild!.textContent=translate(locale,'language');if(labels[2])labels[2].firstChild!.textContent=translate(locale,'explorer');if(labels[3])labels[3].firstChild!.textContent=translate(locale,'chat');const systemOption=themeSelect.options.item(0);if(systemOption)systemOption.textContent=translate(locale,'system');const lightOption=themeSelect.options.item(1);if(lightOption)lightOption.textContent=translate(locale,'light');const darkOption=themeSelect.options.item(2);if(darkOption)darkOption.textContent=translate(locale,'dark');};
+  const applyLocale=()=>{
+   const locale=localeSelect.value as Locale;
+   const set=(selector:string,key:Parameters<typeof translate>[1])=>{const element=root.querySelector<HTMLElement>(selector);if(element)element.textContent=translate(locale,key);};
+   set('.dsh-wb-explorer-label','explorer');set('.dsh-wb-mode-agent','agent');set('.dsh-wb-mode-ide','ide');
+   set('.dsh-wb-save','save');set('.dsh-wb-workspace-search','searchWorkspace');set('.dsh-wb-terminal','terminal');set('.dsh-wb-problems','problems');
+   set('.dsh-wb-open-settings','settings');set('#dsh-wb-settings-title','settingsTitle');
+   const labels=root.querySelectorAll<HTMLElement>('.dsh-wb-settings-grid .dsh-wb-setting');
+   const keys:Parameters<typeof translate>[1][]=['theme','language','explorerWidth','chatWidth','bottomHeight','fontSize','wrapLines','localDrafts'];
+   labels.forEach((label,index)=>{const key=keys[index];if(key&&label.firstChild)label.firstChild.textContent=translate(locale,key);});
+   for(const [name,key] of [['new-file','newFile'],['rename','rename'],['delete','delete'],['undo','undo'],['redo','redo'],['wrap','wrap'],['diff','diff'],['restore-draft','restoreDraft']] as const){const element=root.querySelector<HTMLButtonElement>(`[data-editor-action="${name}"]`);if(element)element.textContent=translate(locale,key);}
+   const chat=root.querySelector<HTMLElement>('.dsh-wb-chat');if(chat)chat.textContent=translate(locale,'chat');
+   treeSearch.placeholder=translate(locale,'filterDirectory');treeSearch.setAttribute('aria-label',translate(locale,'filterDirectory'));
+   const options=[themeSelect.options.item(0),themeSelect.options.item(1),themeSelect.options.item(2)];const themeKeys=['system','light','dark'] as const;options.forEach((option,index)=>{if(option)option.textContent=translate(locale,themeKeys[index]!);});
+   const searchOptions=[workspaceSearchMode.options.item(0),workspaceSearchMode.options.item(1)];const searchKeys=['nameSearch','contentSearch'] as const;searchOptions.forEach((option,index)=>{if(option)option.textContent=translate(locale,searchKeys[index]!);});
+   const close=root.querySelector<HTMLButtonElement>('.dsh-wb-settings-head button');if(close)close.setAttribute('aria-label',translate(locale,'close'));
+  };
   let openFile:(path:string,append?:boolean)=>Promise<void>=async()=>undefined;
   const activeCoordinator=()=>activeKey?coordinators.get(activeKey):undefined;
   const updateRestoreDraftButton=()=>{const draft=activeKey?staleDrafts.get(activeKey):undefined;restoreDraftButton.hidden=!draft;restoreDraftButton.disabled=!draft;};
@@ -253,11 +268,11 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   const searchWorkspaceNames=async()=>{
    const query=treeSearch.value.trim();
-   if(!query||!activeSessionId||!workspaceRoot){showError('Enter a file or folder name to search.');return;}
+   if(!query||!activeSessionId||!workspaceRoot){showError(translate(localeSelect.value as Locale,'enterSearch'));return;}
    workspaceSearchController?.abort();
    const controller=new AbortController();workspaceSearchController=controller;
    const token=++workspaceSearchGeneration;const sessionId=activeSessionId;const rootPath=workspaceRoot;
-   tree.replaceChildren();tree.setAttribute('aria-busy','true');workspaceSearchButton.disabled=true;showError('Searching workspace file and folder names…');
+   tree.replaceChildren();tree.setAttribute('aria-busy','true');workspaceSearchButton.disabled=true;showError(translate(localeSelect.value as Locale,workspaceSearchMode.value==='content'?'searchingContent':'searchingNames'));
    try{
     if(workspaceSearchMode.value==='content'){
      const result=await findWorkspaceContent(rootPath,query,
@@ -268,7 +283,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
      tree.replaceChildren();
      for(const match of result.matches){const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry dsh-wb-search-result';button.textContent=match.relativePath+':'+match.line+'  '+match.preview;button.title=match.path+':'+match.line;button.addEventListener('click',()=>void openFile(match.path));tree.append(button);}
      showError('Found '+result.matches.length+' content matches in '+result.filesRead+' files ('+result.bytesRead+' bytes read)'+(result.truncated?' · search limit reached; results may be incomplete.':'.'));
-     if(!result.matches.length){const empty=document.createElement('div');empty.className='dsh-wb-tree-message';empty.textContent='No matching file content.';tree.append(empty);}
+     if(!result.matches.length){const empty=document.createElement('div');empty.className='dsh-wb-tree-message';empty.textContent=translate(localeSelect.value as Locale,'noContentMatches');tree.append(empty);}
      return;
     }
     const result=await findWorkspaceNames(rootPath,query,async(path,signal)=>unwrapRemote<WorkspaceListing>(await ctx.remote.workspaceFiles.list(sessionId,{path},signal)),controller.signal);
@@ -276,8 +291,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     tree.replaceChildren();
     for(const match of result.matches){const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry dsh-wb-search-result';button.textContent=(match.type==='directory'?'📁 ':'📄 ')+match.relativePath;button.title=match.path;if(match.type==='file')button.addEventListener('click',()=>void openFile(match.path));else button.addEventListener('click',()=>{expanded.add(match.path);void loadDirectory(match.path,sessionId,generation);renderTree();saveWorkspacePreferences();});tree.append(button);}
     showError('Found '+result.matches.length+' name matches'+(result.truncated?' (search limit reached; results may be incomplete).':'.'));
-    if(!result.matches.length){const empty=document.createElement('div');empty.className='dsh-wb-tree-message';empty.textContent='No matching file or folder names.';tree.append(empty);}
-   }catch(error){if(!controller.signal.aborted&&token===workspaceSearchGeneration)showError('Workspace search failed: '+(error instanceof Error?error.message:String(error)));}
+    if(!result.matches.length){const empty=document.createElement('div');empty.className='dsh-wb-tree-message';empty.textContent=translate(localeSelect.value as Locale,'noNameMatches');tree.append(empty);}
+   }catch(error){if(!controller.signal.aborted&&token===workspaceSearchGeneration)showError(translate(localeSelect.value as Locale,'searchFailed')+(error instanceof Error?error.message:String(error)));}
    finally{if(workspaceSearchController===controller){workspaceSearchController=undefined;tree.removeAttribute('aria-busy');workspaceSearchButton.disabled=false;}}
   };
   const showActiveTab=()=>{
@@ -361,8 +376,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    generation++;readGeneration++;abortRequests();activeSessionId=id;selectedFile=undefined;loadedText='';loadedVersion=undefined;canEdit=false;diffVisible=false;expanded.clear();listings.clear();tabPaths.splice(0);activeKey=undefined;tree.replaceChildren();renderTabs();filePath.textContent='Select a file';
    const row=id?ctx.sessions.list.getSnapshot().byId[id]:undefined;
    workspaceRoot=typeof row?.cwd==='string'&&row.cwd.length?row.cwd:undefined;
-   if(!id){showError('No sessions available.');return;}
-   if(!workspaceRoot){showError('This session has no working directory.');return;}
+   if(!id){showError(translate(localeSelect.value as Locale,'noSessions'));return;}
+   if(!workspaceRoot){showError(translate(localeSelect.value as Locale,'noWorkingDirectory'));return;}
    preferences=preferenceStore.load(id,workspaceRoot);
    const withinRoot=(path:string)=>{try{workspaceRelativePath(workspaceRoot!,path);return true;}catch{return false;}};
    for(const path of preferences.openTabs)if(withinRoot(path))tabPaths.push(path);
