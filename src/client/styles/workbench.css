@@ -49,3 +49,8 @@
 .dsh-wb-lsp-actions{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .dsh-wb-lsp-hover{white-space:pre-wrap;overflow-wrap:anywhere}
 .dsh-wb-lsp-location{display:block;width:100%;text-align:left;padding:6px 8px;overflow-wrap:anywhere}
+
+.dsh-wb-terminal-screen{flex:1;min-height:120px;width:100%;overflow:hidden;padding:6px 8px;background:#0d1117;color:#e6edf3;border:0;outline:none}
+.dsh-wb-terminal-screen .xterm{height:100%;padding:0 4px}
+.dsh-wb-terminal-screen .xterm-viewport{overflow-y:auto!important}
+.dsh-wb-terminal-input{display:none!important}
