@@ -56,3 +56,10 @@ MIT，发布前由仓库所有者最终确认；若需私有未授权分发，�
 ### Guarded save transaction model
 
 The Client now includes a tested save-state coordinator for dirty/saving/saved/conflict/error transitions. It sends an opaque expected version to an injected transport, serializes concurrent saves, preserves edits made while a save is in flight, and aborts stale work when the Session changes. This is deliberately not wired to a write endpoint yet: only a generated Typert Remote backed by DSH's sandbox-enforcing filesystem may be supplied as its transport.
+
+
+## Guarded workspace save status
+
+The Host now contains a fail-closed save core in `src/host/save.ts`. It requires a recognized sandbox-enforcing DSH filesystem backend, a Host-resolved Session identity, a writable per-Session policy, a workspace-relative path that resolves inside the Session workspace, and an explicit create-only or versioned-replace intent.
+
+**Saving is not enabled yet.** The Host save core is not yet registered through a generated Typert Remote, the Client editor is not connected to it, and the UI remains read-only. Unit tests use an injected filesystem double; they do not replace validation in a real DSH runtime. Do not treat CI success as proof of end-to-end DSH save support.
