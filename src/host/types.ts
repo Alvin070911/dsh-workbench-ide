@@ -32,3 +32,26 @@ export interface GuardedSaveCapability {
   /** Host-resolved workspace root; Client must match its read snapshot before editing. */
   workspaceRoot?: string;
 }
+
+export interface GuardedRenameRequest {
+  /** Expected absolute Session workspace root; Host only compares it with policy. */
+  workspaceRoot: string;
+  /** Source and destination are both workspace-relative POSIX paths. */
+  path: string;
+  destinationPath: string;
+  /** Version returned by the authoritative read of the source file. */
+  expectedVersion: string;
+}
+export interface GuardedRenameResult {
+  version: string;
+  sourceDeleted: boolean;
+  /** Set when the destination was published but source cleanup failed. */
+  partialReason?: string;
+}
+export interface GuardedDeleteRequest {
+  workspaceRoot: string;
+  path: string;
+  /** Version returned by the authoritative read of the file. */
+  expectedVersion: string;
+}
+export interface GuardedDeleteResult { deleted: true }
