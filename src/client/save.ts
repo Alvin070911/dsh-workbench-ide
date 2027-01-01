@@ -122,6 +122,10 @@ export class SaveCoordinator {
   cancel(): void {
     this.controller?.abort();
     this.controller = undefined;
+    if (this.stateValue.status === 'saving') {
+      const document = this.stateValue.document;
+      this.setState({ status: 'dirty', document });
+    }
   }
 
   dispose(): void {
