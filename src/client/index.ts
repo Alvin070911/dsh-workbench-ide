@@ -8,7 +8,7 @@ import{LayoutStateMachine}from'./state/layout.js';
 import{WorkspacePreferenceStore,defaultWorkspacePreferences}from'./state/preferences.js';
 import{translate,type Locale}from'../shared/i18n/index.js';
 import{ApprovalQueue}from'./approval.js';
-import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,sameWorkspaceRoot,workspaceRelativePath,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
+import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,sameWorkspaceRoot,workspaceRelativePath,searchWorkspaceNames as findWorkspaceNames,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
 import workbenchCss from'./styles/workbench.css';
 
 export const name=PLUGIN_ID;
@@ -248,34 +248,19 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    draw(workspaceRoot,0);
   };
   const searchWorkspaceNames=async()=>{
-   const query=treeSearch.value.trim().toLocaleLowerCase();
+   const query=treeSearch.value.trim();
    if(!query||!activeSessionId||!workspaceRoot){showError('Enter a file or folder name to search.');return;}
    workspaceSearchController?.abort();
    const controller=new AbortController();workspaceSearchController=controller;
    const token=++workspaceSearchGeneration;const sessionId=activeSessionId;const rootPath=workspaceRoot;
    tree.replaceChildren();showError('Searching workspace file and folder names…');
-   const pending:Array<{path:string;depth:number}>=[{path:rootPath,depth:0}];
-   const visited=new Set<string>();const matches:Array<{path:string;type:'file'|'directory'}>=[];
-   let entriesSeen=0;let truncated=false;
    try{
-    while(pending.length&&visited.size<200&&entriesSeen<5000){
-     const current=pending.shift()!;if(visited.has(current.path)||current.depth>16)continue;visited.add(current.path);
-     const listing=unwrapRemote<WorkspaceListing>(await ctx.remote.workspaceFiles.list(sessionId,{path:current.path},controller.signal));
-     if(controller.signal.aborted||token!==workspaceSearchGeneration||sessionId!==activeSessionId)return;
-     if(listing.truncated)truncated=true;
-     for(const entry of listing.entries){
-      entriesSeen++;const path=childPath(current.path,entry.name);
-      if(entry.name.toLocaleLowerCase().includes(query)&&(entry.type==='file'||entry.type==='directory'))matches.push({path,type:entry.type});
-      if(entry.type==='directory'&&current.depth<16)pending.push({path,depth:current.depth+1});
-      if(entriesSeen>=5000){truncated=true;break;}
-     }
-    }
-    if(pending.length||visited.size>=200)truncated=true;
-    if(token!==workspaceSearchGeneration||sessionId!==activeSessionId)return;
+    const result=await findWorkspaceNames(rootPath,query,async(path,signal)=>unwrapRemote<WorkspaceListing>(await ctx.remote.workspaceFiles.list(sessionId,{path},signal)),controller.signal);
+    if(controller.signal.aborted||token!==workspaceSearchGeneration||sessionId!==activeSessionId)return;
     tree.replaceChildren();
-    for(const match of matches){const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry dsh-wb-search-result';button.textContent=(match.type==='directory'?'📁 ':'📄 ')+match.path.slice(rootPath.replace(/[\\/]+$/u,'').length).replace(/^[\\/]/u,'');button.title=match.path;if(match.type==='file')button.addEventListener('click',()=>void openFile(match.path));else button.addEventListener('click',()=>{expanded.add(match.path);void loadDirectory(match.path,sessionId,generation);renderTree();saveWorkspacePreferences();});tree.append(button);}
-    showError('Found '+matches.length+' name matches'+(truncated?' (search limit reached; results may be incomplete).':'.'));
-    if(!matches.length){const empty=document.createElement('div');empty.className='dsh-wb-tree-message';empty.textContent='No matching file or folder names.';tree.append(empty);}
+    for(const match of result.matches){const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry dsh-wb-search-result';button.textContent=(match.type==='directory'?'📁 ':'📄 ')+match.relativePath;button.title=match.path;if(match.type==='file')button.addEventListener('click',()=>void openFile(match.path));else button.addEventListener('click',()=>{expanded.add(match.path);void loadDirectory(match.path,sessionId,generation);renderTree();saveWorkspacePreferences();});tree.append(button);}
+    showError('Found '+result.matches.length+' name matches'+(result.truncated?' (search limit reached; results may be incomplete).':'.'));
+    if(!result.matches.length){const empty=document.createElement('div');empty.className='dsh-wb-tree-message';empty.textContent='No matching file or folder names.';tree.append(empty);}
    }catch(error){if(!controller.signal.aborted&&token===workspaceSearchGeneration)showError('Workspace search failed: '+(error instanceof Error?error.message:String(error)));}
    finally{if(workspaceSearchController===controller)workspaceSearchController=undefined;}
   };
@@ -294,7 +279,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(!append){
     const existing=coordinators.get(key);
     if(existing&&existing.state.status!=='empty'){
-     readController?.abort();selectedFile=path;activeKey=key;filePath.textContent=path;diffVisible=false;showActiveTab();return;
+     readController?.abort();selectedFile=path;activeKey=key;filePath.textContent=path;diffVisible=false;showActiveTab();saveWorkspacePreferences();return;
     }
     if(!tabPaths.includes(path))tabPaths.push(path);
     activeKey=key;selectedFile=path;loadedText='';loadedVersion=undefined;nextOffset=0;atEof=false;canEdit=false;diffVisible=false;filePath.textContent=path;updateSaveState({status:'empty'});renderTabs();saveWorkspacePreferences();
@@ -368,6 +353,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    for(const path of preferences.expandedDirectories)if(withinRoot(path))expanded.add(path);
    lineWrap=preferences.lineWrap;fontSize=preferences.fontSize;
    themeSelect.value=preferences.theme;localeSelect.value=preferences.locale;applyTheme();applyLocale();
+   if(state.currentMode!==preferences.mode)state.switch(preferences.mode,{mode:state.currentMode,explorerWidth:preferences.explorerWidth,chatWidth:preferences.chatWidth,bottomHeight:preferences.bottomHeight,openTabs:tabPaths,activeFile:preferences.activeFile,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});
+   const workbench=root.querySelector<HTMLElement>('.dsh-wb');if(workbench)workbench.dataset.mode=preferences.mode;
    editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));
    showError(workspaceRoot);void loadDirectory(workspaceRoot,id,generation);
    for(const path of expanded)void loadDirectory(path,id,generation);
