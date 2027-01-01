@@ -21,3 +21,20 @@
 .dsh-wb-search-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;font-size:12px;opacity:.82;border-bottom:1px solid var(--dsh-color-border,var(--borderColor-default))}
 .dsh-wb-search-clear{font:inherit;font-size:11px;padding:3px 7px}
 @media(max-width:700px){.dsh-wb-settings-grid{grid-template-columns:1fr}.dsh-wb-settings-dialog{max-height:88vh}.dsh-wb-settings-grid{gap:12px}}
+
+.dsh-wb{position:relative}
+.dsh-wb-bottom-panel{height:var(--dsh-wb-bottom-height,120px);min-height:80px;max-height:60%;display:flex;flex-direction:column;border-top:1px solid var(--dsh-color-border,var(--borderColor-default));background:var(--dsh-color-background,var(--bgColor-default));overflow:hidden}
+.dsh-wb-bottom-panel[hidden],.dsh-wb-terminal-panel[hidden],.dsh-wb-problems-panel[hidden],.dsh-wb-git-panel[hidden]{display:none}
+.dsh-wb-bottom-tabs{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--dsh-color-border,var(--borderColor-default))}
+.dsh-wb-bottom-tabs button[aria-pressed=true]{font-weight:700;border-bottom:2px solid var(--dsh-color-accent,var(--fgColor-accent))}
+.dsh-wb-bottom-close{margin-left:auto}
+.dsh-wb-terminal-panel{min-height:0;display:flex;flex-direction:column;flex:1}
+.dsh-wb-terminal-toolbar{display:flex;gap:8px;align-items:center;padding:4px 8px;font-size:11px}
+.dsh-wb-terminal-state{flex:1;opacity:.72}
+.dsh-wb-terminal-screen{flex:1;min-height:0;overflow:auto;margin:0;padding:8px;background:#101318;color:#d8dee9;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.dsh-wb-terminal-input{display:flex;gap:6px;padding:6px;border-top:1px solid var(--dsh-color-border,var(--borderColor-default))}
+.dsh-wb-terminal-input input{flex:1;min-width:0;background:var(--dsh-color-background,var(--bgColor-default));color:inherit;border:1px solid var(--dsh-color-border,var(--borderColor-default));border-radius:5px;padding:6px}
+.dsh-wb-problems-panel,.dsh-wb-git-panel{min-height:0;overflow:auto;padding:8px}
+.dsh-wb-problem-row{display:block;width:100%;text-align:left;padding:6px 8px;white-space:normal}
+.dsh-wb-git-panel p{font-size:12px;opacity:.8}
+@media(max-width:700px){.dsh-wb-bottom-panel{height:min(var(--dsh-wb-bottom-height,120px),45vh)}}
