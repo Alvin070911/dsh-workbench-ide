@@ -38,3 +38,14 @@
 .dsh-wb-problem-row{display:block;width:100%;text-align:left;padding:6px 8px;white-space:normal}
 .dsh-wb-git-panel p{font-size:12px;opacity:.8}
 @media(max-width:700px){.dsh-wb-bottom-panel{height:min(var(--dsh-wb-bottom-height,120px),45vh)}}
+
+.dsh-wb-git-toolbar,.dsh-wb-git-tabs{display:flex;align-items:center;gap:8px;padding:6px 8px}
+.dsh-wb-git-toolbar strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}
+.dsh-wb-git-tabs{border-bottom:1px solid var(--dsh-color-border,var(--borderColor-default))}
+.dsh-wb-git-tabs button[aria-pressed=true]{font-weight:700;border-bottom:2px solid var(--dsh-color-accent,var(--fgColor-accent))}
+.dsh-wb-git-output{max-height:240px;min-height:48px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;padding:8px;margin:0}
+.dsh-wb-git-limitation{font-size:11px;opacity:.7;padding:0 8px}
+.dsh-wb-lsp-panel{min-height:0;overflow:auto;padding:8px}
+.dsh-wb-lsp-actions{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.dsh-wb-lsp-hover{white-space:pre-wrap;overflow-wrap:anywhere}
+.dsh-wb-lsp-location{display:block;width:100%;text-align:left;padding:6px 8px;overflow-wrap:anywhere}
