@@ -1,4 +1,6 @@
 import{PLUGIN_ID,PROTOCOL_VERSION,RPC_CHANNEL}from'../shared/protocol.js';
+import{TYPERT_REMOTE}from'dsh-workbench-ide/remote';
+import{SaveCoordinator}from'./save.js';
 import{LayoutStateMachine}from'./state/layout.js';
 import{ApprovalQueue}from'./approval.js';
 import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
@@ -7,7 +9,9 @@ import workbenchCss from'./styles/workbench.css';
 export const name=PLUGIN_ID;
 export const inject=['remote','sessions','slots','remote:workspaceFiles'];
 
-export function apply(ctx:any):void{
+export async function apply(ctx:any):Promise<void>{
+ const unmountSaveRemote=await ctx.remote.$mount(TYPERT_REMOTE);
+ ctx.effect?.(()=>()=>{void unmountSaveRemote();});
  const state=new LayoutStateMachine();
  let approvalPanel:HTMLElement|undefined;
  const queue=new ApprovalQueue(()=>renderApprovals());
@@ -41,7 +45,7 @@ export function apply(ctx:any):void{
 
  const mount=(root:HTMLElement)=>{
   if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}
-  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select></div><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs">Welcome</div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><span class="dsh-wb-save-state">Read-only · Save unavailable</span></div><div class="dsh-wb-editor"><pre class="dsh-wb-file-content">Select a file from the workspace.</pre></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
+  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select></div><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs">Welcome</div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><button class="dsh-wb-save" type="button" disabled>Save</button><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><textarea class="dsh-wb-file-content" aria-label="File editor" spellcheck="false" readonly>Select a file from the workspace.</textarea></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
   ensureApprovalPanel(root);renderApprovals();
   root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(b=>b.addEventListener('click',()=>{const mode=b.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:240,chatWidth:320,bottomHeight:180,openTabs:[],activeFile:null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;}));
   const status=root.querySelector<HTMLElement>('.dsh-wb-status');
