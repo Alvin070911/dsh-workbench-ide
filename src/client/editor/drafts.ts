@@ -21,7 +21,7 @@ export class LocalDraftStore {
 
   private open(): Promise<IDBDatabase> {
     if (this.database) return this.database;
-    this.database = new Promise((resolve, reject) => {
+    const pending = new Promise<IDBDatabase>((resolve, reject) => {
       if (typeof indexedDB === 'undefined') {
         reject(new Error('This browser does not provide IndexedDB.'));
         return;
@@ -45,7 +45,8 @@ export class LocalDraftStore {
       this.database = undefined;
       throw error;
     });
-    return this.database;
+    this.database = pending;
+    return pending;
   }
 
   private async transact<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
