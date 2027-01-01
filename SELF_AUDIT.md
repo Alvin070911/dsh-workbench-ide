@@ -1,8 +1,8 @@
 # Self-audit / 自检报告
 
-## Latest status — 2027-01-01: P0/P1 hardening and P2 editor integration
+## Latest status — 2027-01-01: P0/P1 hardening and expanded P2 workbench
 
-**P0 guarded-save code path and P1 defensive checks are implemented on `main`; target DSH runtime acceptance remains external and unverified. P2 editor workbench features have been added, but not every IDE roadmap item is complete.** A passing GitHub workflow is not proof that a full DSH profile loaded the Host Remote, Client Remote or sandbox provider.
+**P0 guarded-save code and generated Remote wiring are present, but real DSH Host/Client profile acceptance is still external and unverified. P1 now also rejects unknown policies during rename/delete and has regression coverage. P2 adds bounded workspace name search, Session/root-scoped preference persistence, restorable tabs/expanded directories, panel-width controls, theme selection and core English/Simplified Chinese labels.** CI success is not proof that an actual DSH profile loaded the Host Remote, Client Remote or sandbox provider.
 
 ### P0 gate
 - Typert generator, Host service, Session lookup projection, Client mount, guarded save and UI code are present.
@@ -11,23 +11,27 @@
 
 ### P1 security hardening delivered
 - Validate workspace-relative POSIX paths and inspect each existing parent segment for symlinks/non-directories; reject final symlinks and canonical targets outside the Session root.
-- Resolve the current Session policy again immediately before write; reject read-only transitions and workspace-root changes.
+- Resolve the current Session policy again immediately before save, rename and delete; reject unknown policy modes, read-only transitions, invalid roots and workspace-root changes.
 - Keep DSH sandbox re-canonicalization as the final TOCTOU enforcement boundary; tests simulate a backend denial after Host preflight.
 - Bound text writes to 2 MiB of UTF-8; reject NUL/binary data and malformed surrogate sequences.
-- Add tests for policy changes, file deletion after read, simultaneous creates, concurrent stale-version writes, cancellation after inspection and sandbox race denial.
+- Add tests for policy changes during save/rename/delete, file deletion after read, simultaneous creates, concurrent stale-version writes, cancellation after inspection and sandbox race denial.
+- Actual filesystem TOCTOU, process crash recovery and independent multi-process contention still require a real DSH backend.
 - Remaining real-runtime-only P1 proof: filesystem race behavior, crash/restart durability, and multi-process/multi-client behavior against the actual DSH backend.
 
 ### P2 editor workbench delivered
 - Real CodeMirror 6 mount with language modes for JS/TS, JSON, HTML, CSS, Markdown and Python; read-only until Host capability probe succeeds.
 - Multiple tabs keep independent SaveCoordinator buffers and in-flight requests; each dirty tab is visibly marked.
 - Add read-only Diff review, undo/redo, line numbers, line wrapping, font-size controls, current-directory filtering and refresh.
+- Add recursive workspace file/folder name search with explicit directory/entry/depth limits, abort handling and no file-content reads.
+- Persist tabs, active file, expanded directories, editor preferences, panel widths, theme and locale per Session + workspace root; include UI controls to change the panel widths, theme and locale.
+- Provide core English and Simplified Chinese translations for primary workbench controls.
 - Add opt-in IndexedDB local drafts (disabled by default), automatic same-version recovery and explicitly confirmed stale-draft restoration.
 - Add Host-guarded file creation, rename and delete, with version guards on update/rename/delete.
 - Existing Explorer directory expansion and lazy pagination retained.
 
 ### Remaining P2/P3 work
 - New file, rename and delete are implemented through guarded Host APIs and the pinned DSH `writeText`/`moveFile`/`deleteFile` contracts. Directory creation is unavailable because the pinned DSH `FileSystem` exposes no directory-creation primitive; no Node filesystem bypass is used.
-- Directory creation remains unavailable because the pinned DSH FileSystem API has no directory creation method. Project-wide search, layout persistence and full preferences/i18n/theme remain.
+- Directory creation remains unavailable because the pinned DSH FileSystem API has no directory creation method. Search currently matches names only, not file contents; some transient status/error messages are not translated yet.
 - Git, managed Terminal, Problems, LSP, Trajectory and broader Session controls.
 
 ### Verification boundary
