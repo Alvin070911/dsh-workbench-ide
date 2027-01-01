@@ -1,4 +1,4 @@
-import type {HandshakeRequest,HandshakeResponse,ResolvedConfig} from '../shared/protocol.js';
+import type {HandshakeRequest,HandshakeResponse,ResolvedConfig} from '../shared/protocol.js';\nimport {createServer} from 'node:http';
 import {PLUGIN_ID,PROTOCOL_VERSION,RPC_CHANNEL} from '../shared/protocol.js';
 import type {WorkbenchConfig} from '../shared/types.js';
 import {isHardGuardCommand,resolveApprovalMode} from '../shared/approval-rules.js';
@@ -8,7 +8,17 @@ export{PLUGIN_ID,RPC_CHANNEL,PROTOCOL_VERSION};export const name=PLUGIN_ID;expor
 const defaults:ResolvedConfig={defaultMode:'ide',restoreLayoutSnapshot:true,approvalMode:'auto-policy',approvalUnavailableFallback:'manual',allowBypass:false,editorEngine:'auto',inlineCompletionEnabled:false,terminal:{enabled:true,mode:'managed-shell',effectiveMode:'readonly-log'},diagnostics:{enabled:true,preferLsp:true,effectiveMode:'static'},locale:'auto',showNativeViewFallback:true};
 export function resolveConfig(input:WorkbenchConfig,approvalAvailable:boolean,caps:ReturnType<typeof probeCapabilities>){const r=resolveApprovalMode(input,approvalAvailable);const config:ResolvedConfig={...defaults,...input,approvalMode:r.mode,approvalUnavailableFallback:'manual',allowBypass:input.allowBypass===true,terminal:{...defaults.terminal,...input.terminal,effectiveMode:caps.terminalMode},diagnostics:{...defaults.diagnostics,...input.diagnostics,effectiveMode:caps.diagnosticsMode}};return{config:applyCapabilityDowngrades(config,caps),warnings:r.warnings};}
 export function handshake(req:HandshakeRequest,config:ResolvedConfig,caps:ReturnType<typeof probeCapabilities>,warnings:string[]=[]):HandshakeResponse{const compatible=req.pluginId===PLUGIN_ID&&req.protocolVersion===PROTOCOL_VERSION;return{pluginId:PLUGIN_ID,protocolVersion:PROTOCOL_VERSION,compatible,warnings:compatible?warnings:[...warnings,`Protocol mismatch: host=${PROTOCOL_VERSION}, client=${req.protocolVersion}`],capabilities:caps,resolvedConfig:config};}
-export function apply(ctx:HostContextLike,raw:WorkbenchConfig={}):void{const caps=probeCapabilities(ctx);const pipeline=(ctx.approval??ctx.approvals) as FormalApprovalPipeline|undefined;const resolved=resolveConfig(raw,!!pipeline,caps);const approval=new ApprovalAdapter(raw,pipeline);const connection=ctx.connection as {provide?:(channel:string,handler:(r:HandshakeRequest)=>HandshakeResponse)=>(()=>void)|void;on?:(channel:string,handler:(r:HandshakeRequest)=>HandshakeResponse)=>(()=>void)|void}|undefined;const dispose=connection?.provide?.(RPC_CHANNEL,r=>handshake(r,resolved.config,caps,resolved.warnings))??connection?.on?.(RPC_CHANNEL,r=>handshake(r,resolved.config,caps,resolved.warnings));if(typeof dispose==='function')ctx.effect?.(dispose);ctx.effect?.(()=>approval.disconnect());// DSH ToolGuard is a monotonic final denial hook, after pre-execute/approval and before tool dispatch.
+export function apply(ctx:HostContextLike,raw:WorkbenchConfig={}):void{const caps=probeCapabilities(ctx);const pipeline=(ctx.approval??ctx.approvals) as FormalApprovalPipeline|undefined;const resolved=resolveConfig(raw,!!pipeline,caps);const approval=new ApprovalAdapter(raw,pipeline);const webServer=ctx.webServer as {register?:(route:{kind:'exact';path:string;handler:(req:AsyncIterable<Uint8Array>&{method?:string},res:{statusCode:number;setHeader(name:string,value:string):void;end(body?:string):void},peer?:unknown)=>void|Promise<void>})=>(()=>void)}|undefined;
+ const dispose=webServer?.register?.({kind:'exact',path:RPC_CHANNEL,handler:async(req,res,peer)=>{
+   if(!peer){res.statusCode=401;res.end('unauthorized');return;}
+   if(req.method!=='POST'){res.statusCode=405;res.setHeader('Allow','POST');res.end('method not allowed');return;}
+   try{let body='';for await(const chunk of req){body+=new TextDecoder().decode(chunk);if(body.length>65536)throw new Error('request too large');}
+     const request=JSON.parse(body) as HandshakeRequest;
+     const response=handshake(request,resolved.config,caps,resolved.warnings);
+     res.statusCode=200;res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify(response));
+   }catch{res.statusCode=400;res.end('invalid handshake');}
+ }});
+ if(typeof dispose==='function')ctx.effect?.(dispose);ctx.effect?.(()=>approval.disconnect());// DSH ToolGuard is a monotonic final denial hook, after pre-execute/approval and before tool dispatch.
  const tools=ctx.tools as {guard?:(guard:(exec:{name:string;arguments:unknown})=>string|undefined)=>()=>void}|undefined;
  const removeGuard=tools?.guard?.(exec=>{
    const candidates:string[]=[];
