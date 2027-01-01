@@ -20,12 +20,14 @@
 ### P2 editor workbench delivered
 - Real CodeMirror 6 mount with language modes for JS/TS, JSON, HTML, CSS, Markdown and Python; read-only until Host capability probe succeeds.
 - Multiple tabs keep independent SaveCoordinator buffers and in-flight requests; each dirty tab is visibly marked.
-- Add read-only Diff review, undo/redo, line wrapping, font-size controls, current-directory filtering and refresh.
+- Add read-only Diff review, undo/redo, line numbers, line wrapping, font-size controls, current-directory filtering and refresh.
+- Add opt-in IndexedDB local drafts (disabled by default), automatic same-version recovery and explicitly confirmed stale-draft restoration.
+- Add Host-guarded file creation, rename and delete, with version guards on update/rename/delete.
 - Existing Explorer directory expansion and lazy pagination retained.
 
 ### Remaining P2/P3 work
 - New file, rename and delete are implemented through guarded Host APIs and the pinned DSH `writeText`/`moveFile`/`deleteFile` contracts. Directory creation is unavailable because the pinned DSH `FileSystem` exposes no directory-creation primitive; no Node filesystem bypass is used.
-- Opt-in IndexedDB local drafts and stale-draft restore are implemented; project-wide search, layout persistence and full preferences/i18n/theme remain.
+- Directory creation remains unavailable because the pinned DSH FileSystem API has no directory creation method. Project-wide search, layout persistence and full preferences/i18n/theme remain.
 - Git, managed Terminal, Problems, LSP, Trajectory and broader Session controls.
 
 ### Verification boundary
