@@ -16,7 +16,7 @@ interface SubprocessLike {
 
 /** Bounded read-only Git inspection. No index, worktree, refs or config writes are performed. */
 export class WorkspaceGitService extends TypertRemoteService {
-  static inject = ['typert', 'subprocess'];
+  static inject = ['typert', 'subprocess', 'sandboxPolicy'];
 
   constructor(ctx: Context) {
     super(ctx, 'workspaceGit');
@@ -25,9 +25,11 @@ export class WorkspaceGitService extends TypertRemoteService {
   @Remote('inspect')
   async inspect(session: Session, signal?: AbortSignal): Promise<WorkspaceGitSnapshot> {
     signal?.throwIfAborted();
-    const cwd = session.header.cwd;
-    if (typeof cwd !== 'string' || !cwd) throw new Error('The active Session has no working directory.');
-    const subprocess = (this.ctx as Context & { subprocess: SubprocessLike }).subprocess;
+    const ctx = this.ctx as Context & { subprocess: SubprocessLike };
+    const policy = ctx.sandboxPolicy.resolve({ session });
+    const cwd = policy?.workspaceRoot;
+    if (typeof cwd !== 'string' || !cwd) throw new Error('The active Session has no sandbox workspace root.');
+    const subprocess = ctx.subprocess;
     const executable = await subprocess.resolveExecutable('git', undefined, signal);
     signal?.throwIfAborted();
     const run = async (args: string[], maxBytes = 256 * 1024) => {
