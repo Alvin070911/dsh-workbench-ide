@@ -582,14 +582,14 @@ test('bounded workspace content search finds nested text matches with line numbe
     ['/work/src', { entries: [{ name: 'app.ts', type: 'file', size: 24 }], truncated: false }],
   ]);
   const content = new Map([
-    ['/work/README.md', 'Welcome\\nNo match\\n'],
-    ['/work/src/app.ts', 'const value = 1;\\nneedle();\\n'],
+    ['/work/README.md', 'Welcome\nNo match\n'],
+    ['/work/src/app.ts', 'const value = 1;\nneedle();\n'],
   ]);
   const result = await searchWorkspaceContent('/work', 'NEEDLE',
     async path => tree.get(path),
     async (path, offset, limit) => {
-      const lines = content.get(path).split('\\n');
-      const text = lines.slice(offset, offset + limit).join('\\n') + (offset + limit >= lines.length ? '' : '\\n');
+      const lines = content.get(path).split('\n');
+      const text = lines.slice(offset, offset + limit).join('\n') + (offset + limit >= lines.length ? '' : '\n');
       return { version: 'v1', offset, text, lines: Math.max(0, Math.min(limit, lines.length - offset)), eof: offset + limit >= lines.length };
     });
   assert.equal(result.matches.length, 1);
