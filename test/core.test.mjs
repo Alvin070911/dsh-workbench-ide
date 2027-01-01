@@ -8,7 +8,7 @@ test('workspace child paths preserve POSIX and Windows roots and reject traversa
 test('workspace save paths are relative and cannot escape the Session root',()=>{assert.equal(workspaceRelativePath('/work/app','/work/app/src/a.ts'),'src/a.ts');assert.equal(workspaceRelativePath(['C:', 'work', 'app'].join(String.fromCharCode(92)),['C:', 'work', 'app', 'src', 'a.ts'].join(String.fromCharCode(92))),'src/a.ts');assert.throws(()=>workspaceRelativePath('/work/app','/work/other/a.ts'));});
 test('workspace entries sort directories before files with natural case-insensitive order',()=>{const entries=[{name:'file10',type:'file'},{name:'z',type:'directory'},{name:'file2',type:'file'},{name:'A',type:'directory'},{name:'link',type:'other'}];assert.deepEqual(sortWorkspaceEntries(entries).map(x=>x.name),['A','z','file2','file10','link']);});
 test('workspace Remote results unwrap values and surface failures',()=>{assert.deepEqual(unwrapRemote({ok:true,value:{entries:[]}}),{entries:[]});assert.throws(()=>unwrapRemote({ok:false,error:{code:'workspace-file/outside-workspace',message:'outside'}}),/outside/);});
-test('paged workspace text appends without losing page boundaries',()=>{assert.equal(appendPage('',{offset:1,text:'one',lines:1,eof:false}),'one');assert.equal(appendPage('one',{offset:2,text:'two',lines:1,eof:true}),'one\\ntwo');});
+test('paged workspace text appends without losing page boundaries',()=>{assert.equal(appendPage('',{offset:1,text:'one',lines:1,eof:false}),'one');assert.equal(appendPage('one',{offset:2,text:'two',lines:1,eof:true}),'one\ntwo');});
 
 import { SaveCoordinator } from '../dist/client/client/save.js';
 test('save coordinator uses optimistic versions and marks a successful save clean', async () => {
