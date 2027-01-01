@@ -63,3 +63,107 @@ test('loading another session aborts an in-flight save without changing the new 
   assert.equal(coordinator.state.document.sessionId, 's2');
   assert.equal(coordinator.state.document.content, 'other');
 });
+
+
+import { saveWorkspaceFile, GuardedSaveError } from '../dist/host/save.js';
+
+function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write', root = '/workspace', files = new Map(), failWrite } = {}) {
+  const writes = [];
+  const fs = {
+    sandboxMode,
+    async resolve(path, options = {}) {
+      const full = path.startsWith('/') ? path : options.cwd.replace(/\\/$/, '') + '/' + path;
+      return { displayPath: full, targetKey: full };
+    },
+    contains(parent, child) { return child.displayPath === parent.displayPath || child.displayPath.startsWith(parent.displayPath.replace(/\\/$/, '') + '/'); },
+    async lstat(path, options = {}) {
+      const full = options.cwd.replace(/\\/$/, '') + '/' + path;
+      return files.has(full) ? { type: files.get(full).type ?? 'file' } : undefined;
+    },
+    async stat(target) { return files.get(target.displayPath); },
+    async writeText(target, content, expected, signal, policy) {
+      writes.push({ target: target.displayPath, content, expected, policy });
+      if (failWrite) throw failWrite;
+      if (signal?.aborted) throw signal.reason;
+      const version = 'v' + (writes.length + 1);
+      files.set(target.displayPath, { type: 'file', version });
+      return { version };
+    },
+  };
+  const ctx = {
+    fs,
+    sandboxPolicy: { resolve: ({ session }) => {
+      assert.equal(session.id, 'session-1');
+      return { mode, workspaceRoot: root };
+    } },
+  };
+  return { ctx, writes, files };
+}
+
+test('guarded save requires a sandbox-enforcing filesystem backend', async () => {
+  const { ctx } = saveContext({ sandboxMode: undefined });
+  await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { path: 'a.txt', content: 'x', expectedVersion: null }),
+    error => error instanceof GuardedSaveError && error.code === 'FS_SANDBOX_UNAVAILABLE');
+});
+
+test('guarded save refuses read-only policy without touching the filesystem', async () => {
+  const { ctx, writes } = saveContext({ mode: 'read-only' });
+  await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { path: 'a.txt', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED');
+  assert.equal(writes.length, 0);
+});
+
+test('guarded save rejects traversal, absolute paths and backslash ambiguity', async () => {
+  const { ctx } = saveContext();
+  for (const path of ['../secret', '/etc/passwd', 'C:/secret', 'folder\\\\secret', 'a//b', './a']) {
+    await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { path, content: 'x', expectedVersion: null }),
+      error => error.code === 'FS_INVALID_PATH');
+  }
+});
+
+test('guarded save rejects final symlinks and targets resolving outside workspace', async () => {
+  const linked = saveContext({ files: new Map([['/workspace/link', { type: 'symlink', version: 'v1' }]]) });
+  await assert.rejects(saveWorkspaceFile(linked.ctx, { id: 'session-1' }, { path: 'link', content: 'x', expectedVersion: 'v1' }),
+    error => error.code === 'FS_SANDBOX_DENIED');
+
+  const outside = saveContext();
+  outside.ctx.fs.resolve = async (path, options = {}) => ({ displayPath: path === '/workspace' ? path : '/outside/secret', targetKey: '/outside/secret' });
+  await assert.rejects(saveWorkspaceFile(outside.ctx, { id: 'session-1' }, { path: 'secret', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED');
+});
+
+test('guarded save creates only when absent and passes the exact Session policy', async () => {
+  const { ctx, writes } = saveContext();
+  const result = await saveWorkspaceFile(ctx, { id: 'session-1' }, { path: 'src/a.ts', content: 'new', expectedVersion: null });
+  assert.deepEqual(result, { operation: 'create', version: 'v2' });
+  assert.deepEqual(writes[0].expected, { kind: 'createIfAbsent' });
+  assert.equal(writes[0].policy.mode, 'workspace-write');
+});
+
+test('guarded save replaces only the observed version and rejects stale versions', async () => {
+  const files = new Map([['/workspace/a.ts', { type: 'file', version: 'v1' }]]);
+  const { ctx, writes } = saveContext({ files });
+  const result = await saveWorkspaceFile(ctx, { id: 'session-1' }, { path: 'a.ts', content: 'updated', expectedVersion: 'v1' });
+  assert.deepEqual(result, { operation: 'update', version: 'v2' });
+  assert.deepEqual(writes[0].expected, { kind: 'replaceIfVersion', version: 'v1' });
+
+  await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { path: 'a.ts', content: 'stale', expectedVersion: 'v1' }),
+    error => error.code === 'FS_STALE_VERSION');
+});
+
+test('guarded save preserves DSH stale-version and sandbox errors', async () => {
+  const stale = saveContext({ failWrite: Object.assign(new Error('stale'), { code: 'FS_STALE_VERSION' }) });
+  await assert.rejects(saveWorkspaceFile(stale.ctx, { id: 'session-1' }, { path: 'a.ts', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_STALE_VERSION');
+  const denied = saveContext({ failWrite: Object.assign(new Error('denied'), { code: 'FS_SANDBOX_DENIED' }) });
+  await assert.rejects(saveWorkspaceFile(denied.ctx, { id: 'session-1' }, { path: 'a.ts', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED');
+});
+
+test('guarded save propagates cancellation before publication', async () => {
+  const { ctx, writes } = saveContext();
+  const controller = new AbortController();
+  controller.abort(new Error('cancelled'));
+  await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { path: 'a.ts', content: 'x', expectedVersion: null }, controller.signal));
+  assert.equal(writes.length, 0);
+});
