@@ -110,7 +110,7 @@ export declare function Remote(exportName: string): RemoteDecorator;
   // dsh-session module; this workspace registration lets Typert resolve the
   // Session -> SessionId lookup without treating an npm dependency as a package
   // in its analyzed workspace.
-  writeFileSync(join(sessionRoot, 'src', 'types.ts'), 'export type SessionId = string;\\n');
+  writeFileSync(join(sessionRoot, 'src', 'types.ts'), 'export type SessionId = string;\n');
   writeFileSync(join(sessionRoot, 'src', 'index.ts'), `
 import type { TypertLookup } from '@deepseek-ai/dsh-typert-protocol';
 import type { SessionId } from './types.ts';
