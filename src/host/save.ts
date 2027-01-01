@@ -132,7 +132,7 @@ export async function saveWorkspaceFile(
 
   try {
     signal?.throwIfAborted();
-    const root = await fs.resolve(policy.workspaceRoot, { signal });
+    const root = await fs.resolve(policy.workspaceRoot, signal ? { signal } : {});
     const pathEntry = await fs.lstat(relativePath, { cwd: policy.workspaceRoot }, signal);
     if (pathEntry?.type === 'symlink') {
       return fail('FS_SANDBOX_DENIED', 'Saving through a symbolic link is not permitted.');
@@ -141,7 +141,7 @@ export async function saveWorkspaceFile(
       return fail('FS_NOT_REGULAR_FILE', 'Only regular files can be saved.');
     }
 
-    const target = await fs.resolve(relativePath, { cwd: policy.workspaceRoot, signal });
+    const target = await fs.resolve(relativePath, signal ? { cwd: policy.workspaceRoot, signal } : { cwd: policy.workspaceRoot });
     if (!fs.contains(root, target)) {
       return fail('FS_SANDBOX_DENIED', 'The target resolves outside the Session workspace.');
     }
