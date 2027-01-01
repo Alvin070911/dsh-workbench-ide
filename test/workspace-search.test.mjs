@@ -48,3 +48,26 @@ test('workspace name search observes cancellation before requesting more directo
   );
   assert.equal(calls, 1);
 });
+
+test('workspace name search marks max-depth directories as incomplete', async () => {
+  const result = await searchWorkspaceNames('/workspace', 'match', async path => {
+    if (path === '/workspace') return listing([{ name: 'nested', type: 'directory' }]);
+    return listing([{ name: 'match.txt', type: 'file' }]);
+  }, undefined, { maxDirectories: 10, maxEntries: 100, maxDepth: 0 });
+  assert.equal(result.directoriesVisited, 1);
+  assert.equal(result.truncated, true);
+  assert.equal(result.matches.length, 0);
+});
+
+test('workspace name search does not mark an exactly exhausted directory cap as truncated', async () => {
+  const tree = {
+    '/workspace': listing([{ name: 'one', type: 'directory' }]),
+    '/workspace/one': listing([{ name: 'match.txt', type: 'file' }]),
+  };
+  const result = await searchWorkspaceNames('/workspace', 'match', async path => tree[path], undefined, {
+    maxDirectories: 2, maxEntries: 10, maxDepth: 4,
+  });
+  assert.equal(result.directoriesVisited, 2);
+  assert.equal(result.truncated, false);
+  assert.equal(result.matches.length, 1);
+});
