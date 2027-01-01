@@ -1,0 +1,5 @@
+import {evaluateApproval,resolveApprovalMode} from '../shared/approval-rules.js';
+import type {ApprovalMode} from '../shared/protocol.js';
+import type {ApprovalRequest,WorkbenchConfig} from '../shared/types.js';
+export interface FormalApprovalPipeline{request(input:ApprovalRequest):Promise<boolean>}
+export class ApprovalAdapter{private mode:ApprovalMode;constructor(private config:WorkbenchConfig,private pipeline?:FormalApprovalPipeline){this.mode=resolveApprovalMode(config,!!pipeline).mode;}get effectiveMode(){return this.mode;}attach(p:FormalApprovalPipeline){this.pipeline=p;}disconnect(){this.pipeline=undefined;this.mode='manual';}async authorize(request:ApprovalRequest):Promise<boolean>{const d=evaluateApproval(request,this.mode,this.config.hardGuardCommands);if(d.requiresHuman){if(!this.pipeline)return false;try{return await this.pipeline.request(request);}catch{this.disconnect();return false;}}return d.allowed&&!!this.pipeline;}}

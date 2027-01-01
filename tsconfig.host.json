@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.json","compilerOptions":{"outDir":"dist/host","rootDir":"src","declaration":true},"include":["src/shared/**/*.ts","src/host/**/*.ts"]}

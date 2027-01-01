@@ -1,0 +1,3 @@
+import type {Diagnostic} from '../shared/types.js';
+export interface DiagnosticsProvider{diagnose(path:string,content:string):Promise<Diagnostic[]>}
+export class DiagnosticsAdapter{constructor(private lsp?:DiagnosticsProvider,private fallback?:DiagnosticsProvider){}get effectiveMode(){return this.lsp?'lsp' as const:this.fallback?'static' as const:'disabled' as const;}async diagnose(path:string,content:string){const p=this.lsp??this.fallback;return p?p.diagnose(path,content):[];}}

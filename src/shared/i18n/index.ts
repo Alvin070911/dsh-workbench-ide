@@ -1,0 +1,3 @@
+export const messages={'zh-CN':{explorer:'资源管理器',terminal:'终端',problems:'问题',chat:'对话',agent:'Agent 模式',ide:'IDE 模式',native:'在 DSH 原生视图中打开',save:'保存',approval:'需要审批'},en:{explorer:'Explorer',terminal:'Terminal',problems:'Problems',chat:'Chat',agent:'Agent mode',ide:'IDE mode',native:'Open in native DSH view',save:'Save',approval:'Approval required'}} as const;
+export type Locale=keyof typeof messages;
+export function translate(locale:Locale,key:keyof typeof messages.en):string{return messages[locale][key];}

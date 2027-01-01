@@ -1,0 +1,2 @@
+import type {LayoutSnapshot} from '../../shared/types.js';import type {WorkbenchMode} from '../../shared/protocol.js';
+export class LayoutStateMachine{private snapshots=new Map<WorkbenchMode,LayoutSnapshot>();private mode:WorkbenchMode='ide';get currentMode(){return this.mode;}save(s:LayoutSnapshot){this.snapshots.set(s.mode,structuredClone(s));}restore(m:WorkbenchMode){const v=this.snapshots.get(m);return v?structuredClone(v):undefined;}switch(m:WorkbenchMode,current:LayoutSnapshot){this.save(current);this.mode=m;return this.restore(m);}}
