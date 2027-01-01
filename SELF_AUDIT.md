@@ -1,42 +1,37 @@
 # Self-audit / 自检报告
 
-## Latest status — 2027-01-01: P0 guarded-save implementation
+## Latest status — 2027-01-01: P0/P1 hardening and P2 editor integration
 
-**P0 code path is implemented on `main`. Real DSH Host + Client runtime acceptance is still pending.** Do not interpret CI success as proof that the target user's DSH profile has loaded every required provider.
+**P0 guarded-save code path and P1 defensive checks are implemented on `main`; target DSH runtime acceptance remains external and unverified. P2 editor workbench features have been added, but not every IDE roadmap item is complete.** A passing GitHub workflow is not proof that a full DSH profile loaded the Host Remote, Client Remote or sandbox provider.
 
-| P0 | Implementation status | Evidence / behavior |
-|---|---|---|
-| P0-1 Typert generation | Complete | Pinned `dsh-v0.4.0-rc.2` source generator; temporary workspace emits Host `./typert` and Client `./remote`. |
-| P0-2 Host Remote | Complete in code | `WorkspaceSaveService` exposes `probe` and `save`, registered through Cordis. |
-| P0-3 Session identity | Complete in code | Remote uses DSH `Session` lookup; Host resolves identity instead of trusting Client cwd/root. |
-| P0-4 Path protection | Complete in code | Relative-path validation, expected workspace-root binding, canonical containment, symlink and special-file rejection. |
-| P0-5 Sandbox verification | Complete in code; runtime pending | Host checks documented sandbox mode and policy; Client capability probe keeps editor read-only if unavailable. |
-| P0-6 Safe filesystem write | Complete in code | Official DSH `Context` / `FileSystem` types, opaque `FsVersion`, `createIfAbsent` / `replaceIfVersion`, per-call policy. |
-| P0-7 Permission checks | Complete in code | Session policy is re-resolved for probe and every write; read-only is denied. |
-| P0-8 Client Remote | Complete in code | Client loads API Remotes, mounts generated `TYPERT_REMOTE`, and connects `SaveCoordinator`. |
-| P0-9 Save UI | Complete in code | Versioned textarea, Save button, Ctrl/Cmd+S, dirty/saving/conflict/error handling and navigation confirmation. |
+### P0 gate
+- Typert generator, Host service, Session lookup projection, Client mount, guarded save and UI code are present.
+- Fail-closed conditions cover missing/unknown sandbox backend, policy failure, read-only Session, invalid Session and workspace-root drift.
+- **Outstanding acceptance:** start a real DSH `0.4.0-rc.2` Host + Client profile and prove Host Typert loading, Client Remote mounting, Session Controller lookup, active `dsh-fs-sandbox` provider, cross-Session rejection, create/update/stale conflict and reconnect/process recovery. The repo CI does not launch this profile, so P0 is not marked runtime-accepted.
 
-### Latest CI evidence
+### P1 security hardening delivered
+- Validate workspace-relative POSIX paths and inspect each existing parent segment for symlinks/non-directories; reject final symlinks and canonical targets outside the Session root.
+- Resolve the current Session policy again immediately before write; reject read-only transitions and workspace-root changes.
+- Keep DSH sandbox re-canonicalization as the final TOCTOU enforcement boundary; tests simulate a backend denial after Host preflight.
+- Bound text writes to 2 MiB of UTF-8; reject NUL/binary data and malformed surrogate sequences.
+- Add tests for policy changes, file deletion after read, simultaneous creates, concurrent stale-version writes, cancellation after inspection and sandbox race denial.
+- Remaining real-runtime-only P1 proof: filesystem race behavior, crash/restart durability, and multi-process/multi-client behavior against the actual DSH backend.
 
-- Typecheck: pass
-- Build: pass
-- Tests: **34/34 pass**
-- Package whitelist: pass
-- Workflow: [GitHub Actions run #53145614772](https://github.com/Alvin070911/dsh-workbench-ide/actions/runs/53145614772)
+### P2 editor workbench delivered
+- Real CodeMirror 6 mount with language modes for JS/TS, JSON, HTML, CSS, Markdown and Python; read-only until Host capability probe succeeds.
+- Multiple tabs keep independent SaveCoordinator buffers and in-flight requests; each dirty tab is visibly marked.
+- Add read-only Diff review, undo/redo, line wrapping, font-size controls, current-directory filtering and refresh.
+- Existing Explorer directory expansion and lazy pagination retained.
 
-Unit tests use deterministic fake DSH context/filesystem adapters. They do not constitute a real DSH runtime test.
+### Remaining P2/P3 work
+- Guarded Host APIs and UI for create/rename/delete; do not implement these using direct Node filesystem calls or guessed DSH APIs.
+- Durable local draft/autorecovery (requires explicit data-retention design), project-wide search, layout persistence, full preferences/i18n/theme.
+- Git, managed Terminal, Problems, LSP, Trajectory and broader Session controls.
 
-### Remaining P0 acceptance gate
-
-Run the plugin in a real DSH `0.4.0-rc.2` profile with API Gateway, API Remotes, Client UI Session/Slots, Typert loader, Session Controller, `dsh-fs-sandbox`, and sandbox policy; verify:
-1. Host Typert loader reads `./typert`; Client `ctx.remote.$mount(TYPERT_REMOTE)` succeeds.
-2. Session Controller resolves the actual Session and rejects cross-Session access; expected workspace-root assertions prevent a stale cwd from redirecting a save.
-3. `dsh-fs-sandbox` and `sandboxPolicy` are active in that profile.
-4. Existing-file save advances the opaque version; stale writes are rejected without losing the Client buffer.
-5. Read-only policy and missing sandbox backend keep the editor read-only.
-6. Traversal, final/intermediate symlink, workspace escape, cancellation, Session switch and reconnect behave correctly.
-
-The compatibility declaration is therefore intentionally limited to `>=0.4.0-rc.2 <0.4.1-0`. No full DSH runtime version is yet claimed as tested.
+### Verification boundary
+- CI validates typecheck, build, unit tests and packaging only.
+- Fake-filesystem tests do not replace the required real DSH Host + Client profile.
+- This audit will only be marked fully accepted after a real DSH profile report is recorded.
 
 > Historical notes below describe earlier checkpoints. Where they conflict with this latest status, this section and `docs/SAFE_FILE_SAVE_DESIGN.md` are authoritative.
 
