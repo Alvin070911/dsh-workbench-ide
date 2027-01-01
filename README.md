@@ -20,7 +20,7 @@
 - 保存按钮只有在 Host 确认沙箱后端存在、Session 策略允许写入且文件版本可用时才会启用。否则文件保持只读。
 - 现有文件使用读取时获得的 opaque version 做乐观并发保护；Host 对新文件使用 `createIfAbsent`，对已有文件使用 `replaceIfVersion`。UI 通过 Host Remote 提供带版本守卫的新建文件、重命名和删除操作；目前不提供新建目录（锁定的 DSH FileSystem API 没有目录创建原语）。
 - Host 会检查中间路径段符号链接、写入前重新解析 Session 策略，并限制编辑器文本保存为最大 2 MiB 的合法 UTF-8（拒绝 NUL/非法 surrogate）；二进制文件不开放文本保存。
-- 仍未完成：Git 面板、完整交互式终端、Problems 面板、LSP 服务、Trajectory、持久化草稿恢复、文件创建/重命名/删除、全局搜索、布局持久化及完整 i18n/主题设置。
+- 仍未完成：Git 面板、完整交互式终端、Problems 面板、LSP 服务、Trajectory、目录创建、项目级全局搜索、布局持久化及完整 i18n/主题设置。
 
 ## 安全保存链路
 
@@ -48,7 +48,7 @@ npm run pack:check
 
 Typert 生成脚本从固定的 DSH 源码 tag `dsh-v0.4.0-rc.2` 读取生成器，并在临时 workspace 中生成 Host `./typert` 与 Client `./remote`。协议与 Session lookup shim 只用于生成器分析；实际 Host/Client 运行时仍导入版本固定的 DSH 包。
 
-上一轮基线 CI：34/34 tests 通过。包含本轮改动的最新 CI 需以本轮最后一次提交的 Actions 结果为准。
+已验证的最近一次完整 CI（提交 `42fb747`）：Typecheck、Build、51/51 tests、Package whitelist 均通过。新增 IndexedDB 草稿和最终 UI 更新的最新提交仍需其对应 Actions 完整通过后才能作为最终 CI 证据。
 
 [查看 GitHub Actions](https://github.com/Alvin070911/dsh-workbench-ide/actions)
 
