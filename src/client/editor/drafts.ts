@@ -53,7 +53,7 @@ export class LocalDraftStore {
     return new Promise((resolve, reject) => {
       const transaction = db.transaction('drafts', mode);
       const request = run(transaction.objectStore('drafts'));
-      let result: T;
+      let result!: T;
       let settled = false;
       const fail = (error: unknown) => {
         if (settled) return;
