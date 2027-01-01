@@ -143,6 +143,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     compilerOptions: { ...compilerOptions, composite: true, noEmit: true },
     include: ['src/**/*.ts'],
   }, null, 2) + '\n');
+  writeFileSync(join(sessionRoot, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: { ...compilerOptions, composite: true, noEmit: true },
+    include: ['src/**/*.ts'],
+  }, null, 2) + '\n');
   writeFileSync(join(workspace, 'tsconfig.host.json'), JSON.stringify({
     compilerOptions: {
       ...compilerOptions,
