@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Session } from '@deepseek-ai/dsh-session';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
-import { saveWorkspaceFile, type GuardedSaveContext, type GuardedSaveRequest, type GuardedSaveResult } from './save.js';
+import { saveWorkspaceFile, type GuardedSaveRequest, type GuardedSaveResult } from './save.js';
 
 /**
  * Session-scoped guarded file mutation exposed only through the generated Typert Remote.
@@ -19,6 +19,6 @@ export class WorkspaceSaveService extends TypertRemoteService {
     request: GuardedSaveRequest,
     signal: AbortSignal,
   ): Promise<GuardedSaveResult> {
-    return saveWorkspaceFile(this.ctx as unknown as GuardedSaveContext, session, request, signal);
+    return saveWorkspaceFile(this.ctx, session, request, signal);
   }
 }
