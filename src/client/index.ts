@@ -61,7 +61,11 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const problemsPanel=root.querySelector<HTMLElement>('.dsh-wb-problems-panel')!;
   const lspPanel=root.querySelector<HTMLElement>('.dsh-wb-lsp-panel')!;
   const lspResults=root.querySelector<HTMLElement>('.dsh-wb-lsp-results')!;
-  const gitPanel=root.querySelector<HTMLElement>('.dsh-wb-git-panel')!;\n  const gitBranch=root.querySelector<HTMLElement>('.dsh-wb-git-branch')!;\n  const gitOutput=root.querySelector<HTMLElement>('.dsh-wb-git-output')!;\n  let gitSnapshot:any;\n  let gitView:'status'|'diff'|'staged'='status';
+  const gitPanel=root.querySelector<HTMLElement>('.dsh-wb-git-panel')!;
+  const gitBranch=root.querySelector<HTMLElement>('.dsh-wb-git-branch')!;
+  const gitOutput=root.querySelector<HTMLElement>('.dsh-wb-git-output')!;
+  let gitSnapshot:any;
+  let gitView:'status'|'diff'|'staged'='status';
   const terminalScreen=root.querySelector<HTMLElement>('.dsh-wb-terminal-screen')!;
   const terminalState=root.querySelector<HTMLElement>('.dsh-wb-terminal-state')!;
   const terminalInput=root.querySelector<HTMLFormElement>('.dsh-wb-terminal-input')!;
