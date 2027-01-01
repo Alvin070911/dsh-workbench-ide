@@ -511,7 +511,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   root.querySelector<HTMLButtonElement>('.dsh-wb-open-settings')!.addEventListener('click',()=>settingsDialog.showModal());
   bottomHeightSelect.addEventListener('input',()=>{preferences={...preferences,bottomHeight:Number(bottomHeightSelect.value)};applyLayout();saveWorkspacePreferences();});
   fontSizeSelect.addEventListener('input',()=>{fontSize=Number(fontSizeSelect.value);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';saveWorkspacePreferences();});
-  lineWrapSelect.addEventListener('change',()=>{lineWrap=lineWrapSelect.checked;editorAdapter?.setLineWrapping(lineWrap);editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));saveWorkspacePreferences();});\n  themeSelect.addEventListener('change',()=>{applyTheme();saveWorkspacePreferences();});
+  lineWrapSelect.addEventListener('change',()=>{lineWrap=lineWrapSelect.checked;editorAdapter?.setLineWrapping(lineWrap);editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));saveWorkspacePreferences();});
+  themeSelect.addEventListener('change',()=>{applyTheme();saveWorkspacePreferences();});
   localeSelect.addEventListener('change',()=>{applyLocale();saveWorkspacePreferences();});
   explorerWidthSelect.addEventListener('input',()=>{preferences={...preferences,explorerWidth:Number(explorerWidthSelect.value)};applyLayout();saveWorkspacePreferences();});
   chatWidthSelect.addEventListener('input',()=>{preferences={...preferences,chatWidth:Number(chatWidthSelect.value)};applyLayout();saveWorkspacePreferences();});
