@@ -154,14 +154,14 @@ test('guarded save refuses read-only policy without touching the filesystem', as
 test('guarded save rejects traversal, absolute paths and backslash ambiguity', async () => {
   const { ctx } = saveContext();
   for (const path of ['../secret', '/etc/passwd', 'C:/secret', 'folder\\\\secret', 'a//b', './a']) {
-    await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { path, content: 'x', expectedVersion: null }),
+    await assert.rejects(saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path, content: 'x', expectedVersion: null }),
       error => error.code === 'FS_INVALID_PATH');
   }
 });
 
 test('guarded save rejects final symlinks and targets resolving outside workspace', async () => {
   const linked = saveContext({ files: new Map([['/workspace/link', { type: 'symlink', version: 'v1' }]]) });
-  await assert.rejects(saveWorkspaceFile(linked.ctx, { id: 'session-1' }, { path: 'link', content: 'x', expectedVersion: 'v1' }),
+  await assert.rejects(saveWorkspaceFile(linked.ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'link', content: 'x', expectedVersion: 'v1' }),
     error => error.code === 'FS_SANDBOX_DENIED');
 
   const outside = saveContext();
@@ -222,10 +222,10 @@ test('guarded save propagates cancellation before publication', async () => {
 
 test('guarded save rejects an unverified sandbox backend mode and missing Session identity', async () => {
   const unknown = saveContext({ sandboxMode: 'unconfined' });
-  await assert.rejects(saveWorkspaceFile(unknown.ctx, { id: 'session-1' }, { path: 'a.txt', content: 'x', expectedVersion: null }),
+  await assert.rejects(saveWorkspaceFile(unknown.ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content: 'x', expectedVersion: null }),
     error => error.code === 'FS_SANDBOX_UNAVAILABLE');
 
   const valid = saveContext();
-  await assert.rejects(saveWorkspaceFile(valid.ctx, {}, { path: 'a.txt', content: 'x', expectedVersion: null }),
+  await assert.rejects(saveWorkspaceFile(valid.ctx, {}, { workspaceRoot: '/workspace', path: 'a.txt', content: 'x', expectedVersion: null }),
     error => error.code === 'FS_SANDBOX_DENIED');
 });
