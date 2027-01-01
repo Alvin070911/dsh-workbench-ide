@@ -65,7 +65,7 @@ try {
   writeFileSync(join(protocolRoot, 'package.json'), JSON.stringify({
     name: '@deepseek-ai/dsh-typert-protocol',
     type: 'module',
-    exports: { '.': './src/index.ts', './types': './src/types.ts' },
+    exports: { '.': { types: './src/index.ts', default: './src/index.ts' }, './types': { types: './src/types.ts', default: './src/types.ts' } },
   }, null, 2) + '\n');
 
   // Compile-time identity shim only. Runtime Host and Client bundles import the real,
