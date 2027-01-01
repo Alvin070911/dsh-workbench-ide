@@ -4,7 +4,8 @@ import type { Session } from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-fs';
 import type {} from '@deepseek-ai/dsh-sandbox-policy';
 import type { GuardedSaveCapability, GuardedSaveCode, GuardedSaveRequest, GuardedSaveResult } from './types.js';
-export type { GuardedSaveCode, GuardedSaveRequest, GuardedSaveResult } from './types.js';
+export type { GuardedSaveCode, GuardedSaveRequest, GuardedSaveResult, GuardedRenameRequest, GuardedRenameResult, GuardedDeleteRequest, GuardedDeleteResult } from './types.js';
+import type { GuardedRenameRequest, GuardedRenameResult, GuardedDeleteRequest, GuardedDeleteResult } from './types.js';
 
 export class GuardedSaveError extends Error {
   constructor(readonly code: GuardedSaveCode, message: string, options?: ErrorOptions) {
@@ -263,5 +264,167 @@ export async function saveWorkspaceFile(
     if (code === 'FS_INVALID_PATH') throw new GuardedSaveError('FS_INVALID_PATH', 'The filesystem rejected the workspace path.', { cause: error });
     if (code === 'FS_ABORTED' || signal?.aborted) throw error;
     throw new GuardedSaveError('FS_WRITE_FAILED', 'The guarded file write failed.', { cause: error });
+  }
+}
+
+function resolveMutationPolicy(ctx: Context, session: Session, expectedRoot: string) {
+  const fs = ctx.fs;
+  const sandboxPolicy = ctx.sandboxPolicy;
+  const mode = fs.sandboxMode;
+  if (!mode || !['read-only', 'workspace-write', 'danger-full-access'].includes(mode)) {
+    return fail('FS_SANDBOX_UNAVAILABLE', 'The DSH sandbox-enforcing filesystem is unavailable.');
+  }
+  const policy = sandboxPolicy.resolve({ session });
+  if (!policy || !['read-only', 'workspace-write', 'danger-full-access'].includes(policy.mode) || policy.mode === 'read-only') {
+    return fail('FS_SANDBOX_DENIED', 'The current DSH Session policy does not permit file mutations.');
+  }
+  if (!policy.workspaceRoot || !isAbsolute(policy.workspaceRoot) || !sameWorkspaceRoot(expectedRoot, policy.workspaceRoot)) {
+    return fail('FS_STALE_VERSION', 'The Session workspace changed; reopen the file before mutating it.');
+  }
+  return { fs, sandboxPolicy, policy };
+}
+
+async function inspectMutationTarget(
+  fs: Context['fs'],
+  workspaceRoot: string,
+  relativePath: string,
+  signal: AbortSignal | undefined,
+  leaf: 'file' | 'absent',
+) {
+  const parts = relativePath.split('/');
+  for (let index = 1; index < parts.length; index++) {
+    const entry = await fs.lstat(parts.slice(0, index).join('/'), { cwd: workspaceRoot }, signal);
+    signal?.throwIfAborted();
+    if (entry?.type === 'symlink') return fail('FS_SANDBOX_DENIED', 'Mutation through an intermediate symbolic link is not permitted.');
+    if (entry && entry.type !== 'directory') return fail('FS_NOT_DIRECTORY', 'Every parent path segment must be a directory.');
+    if (!entry) return fail('FS_NOT_DIRECTORY', 'The parent directory does not exist.');
+  }
+  const entry = await fs.lstat(relativePath, { cwd: workspaceRoot }, signal);
+  signal?.throwIfAborted();
+  if (entry?.type === 'symlink') return fail('FS_SANDBOX_DENIED', 'Mutation through a symbolic link is not permitted.');
+  if (leaf === 'file' && entry?.type !== 'file') return fail('FS_STALE_VERSION', 'The source file no longer exists; refresh before continuing.');
+  if (leaf === 'absent' && entry !== undefined) return fail('FS_STALE_VERSION', 'The destination already exists; choose another path.');
+  return entry;
+}
+
+async function resolveContainedMutationTarget(
+  fs: Context['fs'],
+  root: Awaited<ReturnType<Context['fs']['resolve']>>,
+  workspaceRoot: string,
+  relativePath: string,
+  signal?: AbortSignal,
+) {
+  const target = await fs.resolve(relativePath, signal ? { cwd: workspaceRoot, signal } : { cwd: workspaceRoot });
+  signal?.throwIfAborted();
+  if (!fs.contains(root, target)) return fail('FS_SANDBOX_DENIED', 'The target resolves outside the Session workspace.');
+  return target;
+}
+
+/** Rename one regular file inside the current Session workspace with source/destination guards. */
+export async function renameWorkspaceFile(
+  ctx: Context,
+  session: Session,
+  request: GuardedRenameRequest,
+  signal?: AbortSignal,
+): Promise<GuardedRenameResult> {
+  signal?.throwIfAborted();
+  const sourcePath = validateRelativePath(request.path);
+  const destinationPath = validateRelativePath(request.destinationPath);
+  if (sourcePath === destinationPath || !request.expectedVersion) return fail('FS_INVALID_PATH', 'A distinct destination and source version are required.');
+  let initial: ReturnType<typeof resolveMutationPolicy>;
+  try { initial = resolveMutationPolicy(ctx, session, request.workspaceRoot); }
+  catch (error) { if (error instanceof GuardedSaveError) throw error; return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy could not be resolved.'); }
+
+  try {
+    const root = await initial.fs.resolve(initial.policy.workspaceRoot, signal ? { signal } : {});
+    await inspectMutationTarget(initial.fs, initial.policy.workspaceRoot, sourcePath, signal, 'file');
+    await inspectMutationTarget(initial.fs, initial.policy.workspaceRoot, destinationPath, signal, 'absent');
+    const source = await resolveContainedMutationTarget(initial.fs, root, initial.policy.workspaceRoot, sourcePath, signal);
+    const destination = await resolveContainedMutationTarget(initial.fs, root, initial.policy.workspaceRoot, destinationPath, signal);
+    if (source.targetKey === destination.targetKey) return fail('FS_INVALID_PATH', 'Source and destination resolve to the same filesystem target.');
+    const sourceInfo = await initial.fs.stat(source, signal);
+    signal?.throwIfAborted();
+    if (!sourceInfo || sourceInfo.type !== 'file' || sourceInfo.version !== request.expectedVersion) {
+      return fail('FS_STALE_VERSION', 'The source file changed; reopen it before renaming.');
+    }
+
+    let current;
+    try { current = initial.sandboxPolicy.resolve({ session }); }
+    catch { return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy changed or became unavailable before rename.'); }
+    if (!current || current.mode === 'read-only' || !sameWorkspaceRoot(current.workspaceRoot, initial.policy.workspaceRoot)) {
+      return fail(current?.mode === 'read-only' ? 'FS_SANDBOX_DENIED' : 'FS_STALE_VERSION', 'The Session policy changed before rename.');
+    }
+    signal?.throwIfAborted();
+    const outcome = await initial.fs.moveFile(
+      source,
+      destination,
+      { expectedSource: { version: request.expectedVersion as FsVersion }, expectedDestination: { kind: 'createIfAbsent' } },
+      signal,
+      current,
+    );
+    return {
+      version: outcome.destination.version,
+      sourceDeleted: outcome.sourceDeleted,
+      ...(!outcome.sourceDeleted ? { partialReason: outcome.sourceFailure.message } : {}),
+    };
+  } catch (error) {
+    if (error instanceof GuardedSaveError) throw error;
+    const code = errorCode(error);
+    if (code === 'FS_STALE_VERSION' || code === 'FS_NOT_OBSERVED' || code === 'FS_ALREADY_EXISTS' || code === 'FS_NOT_FOUND') {
+      throw new GuardedSaveError('FS_STALE_VERSION', 'The source or destination changed before rename.', { cause: error });
+    }
+    if (code === 'FS_SANDBOX_DENIED' || code === 'FS_PERMISSION_DENIED') {
+      throw new GuardedSaveError('FS_SANDBOX_DENIED', 'The DSH sandbox refused this rename.', { cause: error });
+    }
+    if (code === 'FS_NOT_REGULAR_FILE') throw new GuardedSaveError('FS_NOT_REGULAR_FILE', 'Only regular files can be renamed.', { cause: error });
+    if (code === 'FS_NOT_DIRECTORY') throw new GuardedSaveError('FS_NOT_DIRECTORY', 'A parent path is no longer a directory.', { cause: error });
+    if (code === 'FS_ABORTED' || signal?.aborted) throw error;
+    throw new GuardedSaveError('FS_WRITE_FAILED', 'The guarded rename failed.', { cause: error });
+  }
+}
+
+/** Delete one regular file only when the caller presents its last observed version. */
+export async function deleteWorkspaceFile(
+  ctx: Context,
+  session: Session,
+  request: GuardedDeleteRequest,
+  signal?: AbortSignal,
+): Promise<GuardedDeleteResult> {
+  signal?.throwIfAborted();
+  const relativePath = validateRelativePath(request.path);
+  if (!request.expectedVersion) return fail('FS_INVALID_PATH', 'An observed file version is required before deletion.');
+  let initial: ReturnType<typeof resolveMutationPolicy>;
+  try { initial = resolveMutationPolicy(ctx, session, request.workspaceRoot); }
+  catch (error) { if (error instanceof GuardedSaveError) throw error; return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy could not be resolved.'); }
+
+  try {
+    const root = await initial.fs.resolve(initial.policy.workspaceRoot, signal ? { signal } : {});
+    await inspectMutationTarget(initial.fs, initial.policy.workspaceRoot, relativePath, signal, 'file');
+    const target = await resolveContainedMutationTarget(initial.fs, root, initial.policy.workspaceRoot, relativePath, signal);
+    const currentInfo = await initial.fs.stat(target, signal);
+    if (!currentInfo || currentInfo.type !== 'file' || currentInfo.version !== request.expectedVersion) {
+      return fail('FS_STALE_VERSION', 'The file changed; refresh before deleting it.');
+    }
+    let current;
+    try { current = initial.sandboxPolicy.resolve({ session }); }
+    catch { return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy changed or became unavailable before delete.'); }
+    if (!current || current.mode === 'read-only' || !sameWorkspaceRoot(current.workspaceRoot, initial.policy.workspaceRoot)) {
+      return fail(current?.mode === 'read-only' ? 'FS_SANDBOX_DENIED' : 'FS_STALE_VERSION', 'The Session policy changed before deletion.');
+    }
+    signal?.throwIfAborted();
+    await initial.fs.deleteFile(target, { version: request.expectedVersion as FsVersion }, signal, current);
+    return { deleted: true };
+  } catch (error) {
+    if (error instanceof GuardedSaveError) throw error;
+    const code = errorCode(error);
+    if (code === 'FS_STALE_VERSION' || code === 'FS_NOT_OBSERVED' || code === 'FS_NOT_FOUND') {
+      throw new GuardedSaveError('FS_STALE_VERSION', 'The file changed before deletion.', { cause: error });
+    }
+    if (code === 'FS_SANDBOX_DENIED' || code === 'FS_PERMISSION_DENIED') {
+      throw new GuardedSaveError('FS_SANDBOX_DENIED', 'The DSH sandbox refused this deletion.', { cause: error });
+    }
+    if (code === 'FS_NOT_REGULAR_FILE') throw new GuardedSaveError('FS_NOT_REGULAR_FILE', 'Only regular files can be deleted.', { cause: error });
+    if (code === 'FS_ABORTED' || signal?.aborted) throw error;
+    throw new GuardedSaveError('FS_WRITE_FAILED', 'The guarded deletion failed.', { cause: error });
   }
 }
