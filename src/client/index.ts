@@ -52,9 +52,91 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
 
  const mount=(root:HTMLElement)=>{
   if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}
-  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong class="dsh-wb-title">DSH Workbench IDE</strong><nav><button data-mode="agent" class="dsh-wb-mode-agent">Agent</button><button data-mode="ide" class="dsh-wb-mode-ide">IDE</button><button type="button" class="dsh-wb-open-settings">Settings</button></nav></header><dialog class="dsh-wb-settings-dialog" aria-labelledby="dsh-wb-settings-title"><form method="dialog"><div class="dsh-wb-settings-head"><strong id="dsh-wb-settings-title">Workbench settings</strong><button type="submit" aria-label="Close settings">×</button></div><div class="dsh-wb-settings-grid"><label class="dsh-wb-setting">Theme<select class="dsh-wb-theme" aria-label="Theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label class="dsh-wb-setting">Language<select class="dsh-wb-locale" aria-label="Language"><option value="en">English</option><option value="zh-CN">简体中文</option></select></label><label class="dsh-wb-setting">Explorer width<input class="dsh-wb-explorer-width" type="range" min="180" max="520" value="260" aria-label="Explorer width"></label><label class="dsh-wb-setting">Chat width<input class="dsh-wb-chat-width" type="range" min="180" max="520" value="220" aria-label="Chat width"></label><label class="dsh-wb-setting">Bottom panel height<input class="dsh-wb-bottom-height" type="range" min="80" max="480" value="120" aria-label="Bottom panel height"></label><label class="dsh-wb-setting">Editor font size<input class="dsh-wb-font-size" type="range" min="10" max="24" value="13" aria-label="Editor font size"></label><label class="dsh-wb-setting dsh-wb-setting-check"><input class="dsh-wb-line-wrap" type="checkbox"><span>Wrap lines</span></label><label class="dsh-wb-setting dsh-wb-setting-check"><input class="dsh-wb-drafts-enabled" type="checkbox"><span>Local drafts</span></label></div></form></dialog><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong class="dsh-wb-explorer-label">Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><div class="dsh-wb-search-row"><select class="dsh-wb-search-mode" aria-label="Workspace search mode"><option value="name">Names</option><option value="content">Content</option></select><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><button class="dsh-wb-workspace-search" type="button">Search workspace</button></div><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><button type="button" data-editor-action="restore-draft" hidden>Restore draft</button><button type="button" data-editor-action="new-file" title="Create a guarded workspace file">New</button><button type="button" data-editor-action="rename" title="Rename the clean active file">Rename</button><button type="button" data-editor-action="delete" title="Delete the clean active file">Delete</button><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button class="dsh-wb-terminal">Terminal</button><button class="dsh-wb-problems">Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
+  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong class="dsh-wb-title">DSH Workbench IDE</strong><nav><button data-mode="agent" class="dsh-wb-mode-agent">Agent</button><button data-mode="ide" class="dsh-wb-mode-ide">IDE</button><button type="button" class="dsh-wb-open-settings">Settings</button></nav></header><dialog class="dsh-wb-settings-dialog" aria-labelledby="dsh-wb-settings-title"><form method="dialog"><div class="dsh-wb-settings-head"><strong id="dsh-wb-settings-title">Workbench settings</strong><button type="submit" aria-label="Close settings">×</button></div><div class="dsh-wb-settings-grid"><label class="dsh-wb-setting">Theme<select class="dsh-wb-theme" aria-label="Theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label class="dsh-wb-setting">Language<select class="dsh-wb-locale" aria-label="Language"><option value="en">English</option><option value="zh-CN">简体中文</option></select></label><label class="dsh-wb-setting">Explorer width<input class="dsh-wb-explorer-width" type="range" min="180" max="520" value="260" aria-label="Explorer width"></label><label class="dsh-wb-setting">Chat width<input class="dsh-wb-chat-width" type="range" min="180" max="520" value="220" aria-label="Chat width"></label><label class="dsh-wb-setting">Bottom panel height<input class="dsh-wb-bottom-height" type="range" min="80" max="480" value="120" aria-label="Bottom panel height"></label><label class="dsh-wb-setting">Editor font size<input class="dsh-wb-font-size" type="range" min="10" max="24" value="13" aria-label="Editor font size"></label><label class="dsh-wb-setting dsh-wb-setting-check"><input class="dsh-wb-line-wrap" type="checkbox"><span>Wrap lines</span></label><label class="dsh-wb-setting dsh-wb-setting-check"><input class="dsh-wb-drafts-enabled" type="checkbox"><span>Local drafts</span></label></div></form></dialog><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong class="dsh-wb-explorer-label">Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><div class="dsh-wb-search-row"><select class="dsh-wb-search-mode" aria-label="Workspace search mode"><option value="name">Names</option><option value="content">Content</option></select><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><button class="dsh-wb-workspace-search" type="button">Search workspace</button></div><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><button type="button" data-editor-action="restore-draft" hidden>Restore draft</button><button type="button" data-editor-action="new-file" title="Create a guarded workspace file">New</button><button type="button" data-editor-action="rename" title="Rename the clean active file">Rename</button><button type="button" data-editor-action="delete" title="Delete the clean active file">Delete</button><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><section class="dsh-wb-bottom-panel" hidden><div class="dsh-wb-bottom-tabs"><button type="button" data-bottom-tab="terminal">Terminal</button><button type="button" data-bottom-tab="problems">Problems</button><button type="button" data-bottom-tab="git">Git</button><button type="button" class="dsh-wb-bottom-close" aria-label="Close panel">×</button></div><div class="dsh-wb-terminal-panel" hidden><div class="dsh-wb-terminal-toolbar"><span class="dsh-wb-terminal-state">Terminal not started</span><button type="button" class="dsh-wb-terminal-new">New terminal</button><button type="button" class="dsh-wb-terminal-close">Close terminal</button></div><pre class="dsh-wb-terminal-screen" aria-live="polite"></pre><form class="dsh-wb-terminal-input"><input type="text" autocomplete="off" spellcheck="false" placeholder="Enter a command"><button type="submit">Send</button></form></div><div class="dsh-wb-problems-panel" hidden></div><div class="dsh-wb-git-panel" hidden><p>Git read-only actions are available through the integrated terminal. Use <code>git status</code>, <code>git branch</code> and <code>git diff</code>. Staging and committing are not enabled until a DSH Git write-approval capability is available.</p><button type="button" data-git-command="status">Refresh status</button><button type="button" data-git-command="branch">Current branch</button><button type="button" data-git-command="diff">Working diff</button></div></section><footer><button class="dsh-wb-terminal">Terminal</button><button class="dsh-wb-problems">Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
   ensureApprovalPanel(root);renderApprovals();
   root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.addEventListener('click',()=>{const mode=button.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:preferences.explorerWidth,chatWidth:preferences.chatWidth,bottomHeight:preferences.bottomHeight,openTabs:tabPaths,activeFile:selectedFile??null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;saveWorkspacePreferences();}));
+
+  const bottomPanel=root.querySelector<HTMLElement>('.dsh-wb-bottom-panel')!;
+  const terminalPanel=root.querySelector<HTMLElement>('.dsh-wb-terminal-panel')!;
+  const problemsPanel=root.querySelector<HTMLElement>('.dsh-wb-problems-panel')!;
+  const gitPanel=root.querySelector<HTMLElement>('.dsh-wb-git-panel')!;
+  const terminalScreen=root.querySelector<HTMLElement>('.dsh-wb-terminal-screen')!;
+  const terminalState=root.querySelector<HTMLElement>('.dsh-wb-terminal-state')!;
+  const terminalInput=root.querySelector<HTMLFormElement>('.dsh-wb-terminal-input')!;
+  let terminalView:any;
+  let terminalDetach:(()=>void)|undefined;
+  let terminalUnsubscribe:(()=>void)|undefined;
+  let terminalRevision=0;
+  const showBottomPanel=(tab:'terminal'|'problems'|'git')=>{
+   bottomPanel.hidden=false;terminalPanel.hidden=tab!=='terminal';problemsPanel.hidden=tab!=='problems';gitPanel.hidden=tab!=='git';
+   root.querySelectorAll<HTMLButtonElement>('[data-bottom-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.bottomTab===tab)));
+   if(tab==='problems')renderProblems();
+   if(tab==='terminal'&&!terminalView)startTerminal();
+  };
+  const stopTerminalView=()=>{
+   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalView=undefined;terminalRevision=0;
+  };
+  const renderTerminal=()=>{
+   if(!terminalView)return;
+   const state=terminalView.state.getSnapshot();
+   terminalState.textContent=state.phase+(state.error?': '+state.error:'');
+   const render=state.render;
+   if(render&&render.revision!==terminalRevision){
+    terminalRevision=render.revision;
+    if(render.frame.type==='snapshot')terminalScreen.textContent=render.frame.screen;
+    else if(render.frame.type==='output')terminalScreen.textContent+=render.frame.data;
+    terminalView.acknowledge(render.revision);
+    terminalScreen.scrollTop=terminalScreen.scrollHeight;
+   }
+  };
+  const startTerminal=()=>{
+   if(terminalView||!activeSessionId)return;
+   const terminals=ctx.webTerminals;
+   if(!terminals||typeof terminals.view!=='function'){
+    terminalState.textContent='DSH terminal-controller client is unavailable in this profile.';return;
+   }
+   try{
+    const id='workbench-terminal-'+activeSessionId;
+    terminalView=terminals.view(activeSessionId,'dsh-workbench-ide-terminal',id);
+    terminalUnsubscribe=terminalView.state.subscribe(renderTerminal);
+    terminalDetach=terminalView.mount();
+    renderTerminal();
+   }catch(error){terminalState.textContent='Unable to start terminal: '+(error instanceof Error?error.message:String(error));}
+  };
+  const renderProblems=()=>{
+   problemsPanel.replaceChildren();
+   const problems:Array<{message:string;line?:number;severity:'error'|'warning'|'info'}>=[];
+   if(selectedFile&&/\.jsonc?$/iu.test(selectedFile)){
+    const source=editorAdapter?.getValue()??loadedText;
+    try{JSON.parse(source);}
+    catch(error){
+     const message=error instanceof Error?error.message:String(error);
+     const position=/position\s+(\d+)/iu.exec(message);
+     const offset=position?Number(position[1]):0;
+     const before=source.slice(0,offset);
+     const line=before.split(/\r?\n/u).length;
+     problems.push({message,line,severity:'error'});
+    }
+   }
+   const save=activeCoordinator()?.state;
+   if(save?.status==='conflict')problems.push({message:'File changed on disk; reload before saving.',severity:'warning'});
+   if(save?.status==='error')problems.push({message:save.error,severity:'error'});
+   if(!problems.length){const empty=document.createElement('p');empty.className='dsh-wb-tree-message';empty.textContent='No supported diagnostics for the active file.';problemsPanel.append(empty);return;}
+   for(const problem of problems){
+    const button=document.createElement('button');button.type='button';button.className='dsh-wb-problem-row';button.textContent=(problem.severity==='error'?'● ':problem.severity==='warning'?'▲ ':'ℹ ')+(problem.line?'Line '+problem.line+': ':'')+problem.message;
+    if(problem.line)button.addEventListener('click',()=>{editorAdapter?.selectLine(problem.line!);editorAdapter?.focus();});
+    problemsPanel.append(button);
+   }
+  };
+  root.querySelectorAll<HTMLButtonElement>('[data-bottom-tab]').forEach(button=>button.addEventListener('click',()=>showBottomPanel(button.dataset.bottomTab as 'terminal'|'problems'|'git')));
+  root.querySelector<HTMLButtonElement>('.dsh-wb-bottom-close')!.addEventListener('click',()=>{bottomPanel.hidden=true;});
+  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal')!.addEventListener('click',()=>showBottomPanel('terminal'));
+  root.querySelector<HTMLButtonElement>('.dsh-wb-problems')!.addEventListener('click',()=>showBottomPanel('problems'));
+  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-new')!.addEventListener('click',()=>{stopTerminalView();terminalScreen.textContent='';startTerminal();});
+  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!.addEventListener('click',()=>{void terminalView?.close().finally(stopTerminalView);});
+  terminalInput.addEventListener('submit',event=>{event.preventDefault();const input=terminalInput.querySelector<HTMLInputElement>('input')!;if(!terminalView||!input.value)return;terminalView.write(input.value+'\r',true);input.value='';});
+  root.querySelectorAll<HTMLButtonElement>('[data-git-command]').forEach(button=>button.addEventListener('click',()=>{showBottomPanel('terminal');startTerminal();const command=button.dataset.gitCommand==='status'?'git status --short --branch':button.dataset.gitCommand==='branch'?'git branch --show-current':'git diff --stat';terminalView?.write(command+'\r',true);}));
+
   const status=root.querySelector<HTMLElement>('.dsh-wb-status')!;
   const request={pluginId:PLUGIN_ID,protocolVersion:PROTOCOL_VERSION,clientBuild:'0.1.0-alpha.1'};
   fetch(RPC_CHANNEL,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(request)}).then(async response=>{if(!response.ok)throw new Error('handshake HTTP '+response.status);return response.json();}).then((result:any)=>{status.textContent=translate(localeSelect.value as Locale,result?.compatible?'connected':'protocolMismatch');}).catch(()=>{status.textContent=translate(localeSelect.value as Locale,'hostUnavailable');});
