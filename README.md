@@ -22,9 +22,9 @@
 ## 安全保存链路
 
 1. Client 通过官方 `workspaceFiles.read()` 读取文件内容和版本令牌。
-2. Client 将 DSH Session ID 作为 Typert lookup 参数发送；Host 收到的是 Session Controller 解析出的真实 Session，而不是客户端提供的 cwd 或工作区根目录。
+2. Client 将 DSH Session ID 作为 Typert lookup 参数发送；Host 收到的是 Session Controller 解析出的真实 Session。Client 会附带读取时的 workspace root 作为快照断言；Host 只比较它与当前策略根目录，实际解析始终使用 Host 的策略根目录。
 3. Host 先通过 capability probe 检查 DSH sandbox 文件系统、Session 策略、只读状态和 workspace root。检查失败时 Client 不开放编辑。
-4. 保存时 Host 再次解析 Session 策略，拒绝路径穿越、绝对路径、反斜杠歧义、最终符号链接、特殊文件和工作区外目标。
+4. 保存时 Host 再次解析 Session 策略，确认工作区根目录未变化，并拒绝路径穿越、绝对路径、反斜杠歧义、最终符号链接、特殊文件和工作区外目标。
 5. Host 使用 DSH `ctx.fs.writeText()`，始终传入 `createIfAbsent` 或 `replaceIfVersion`，并传入本次 Session 的 sandbox policy。冲突不会覆盖新版本，Client 保留用户缓冲区。
 
 **重要：** `dsh-fs-local` 不执行 per-call sandbox policy。若 DSH 没有加载 `dsh-fs-sandbox` 或 sandbox policy 服务，Host 会 fail-closed，Client 保持只读。不要通过 Node `fs`、裸 HTTP 写入端点或无 expected version 的写入绕过此限制。
@@ -45,7 +45,7 @@ npm run pack:check
 
 Typert 生成脚本从固定的 DSH 源码 tag `dsh-v0.4.0-rc.2` 读取生成器，并在临时 workspace 中生成 Host `./typert` 与 Client `./remote`。协议与 Session lookup shim 只用于生成器分析；实际 Host/Client 运行时仍导入版本固定的 DSH 包。
 
-最新 CI：**30/30 tests 通过**，Typecheck、Build、Package whitelist 全部通过。
+最新 CI：**34/34 tests 通过**，Typecheck、Build、Package whitelist 全部通过。
 
 [查看 GitHub Actions](https://github.com/Alvin070911/dsh-workbench-ide/actions/runs/53145614772)
 
