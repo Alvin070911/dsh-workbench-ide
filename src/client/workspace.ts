@@ -262,6 +262,7 @@ export async function searchWorkspaceContent(
     let version: string | undefined;
     let content = '';
     let eof = false;
+    let binary = false;
     while (!eof) {
       signal?.throwIfAborted();
       const page = await read(file.path, offset, 200, signal);
@@ -277,7 +278,7 @@ export async function searchWorkspaceContent(
         version = page.version;
       }
       const pageBytes = new TextEncoder().encode(page.text).byteLength;
-      if (page.text.includes(String.fromCharCode(0))) break;
+      if (page.text.includes(String.fromCharCode(0))) { binary = true; break; }
       if (fileBytes + pageBytes > maxFileBytes || bytesRead + pageBytes > maxTotalBytes) {
         truncated = true;
         break;
@@ -290,18 +291,20 @@ export async function searchWorkspaceContent(
       if (!eof && nextOffset <= offset) { truncated = true; break; }
       offset = nextOffset;
     }
+    if (binary) continue;
     if (!eof) {
       if (fileBytes > 0 || file.size === undefined || file.size <= maxFileBytes) truncated = true;
       continue;
     }
     const lines = content.split(/\\r?\\n/u);
     for (let index = 0; index < lines.length; index++) {
-      if (lines[index].toLocaleLowerCase().includes(needle)) {
+      const line = lines[index] ?? '';
+      if (line.toLocaleLowerCase().includes(needle)) {
         matches.push({
           path: file.path,
           relativePath: file.relativePath,
           line: index + 1,
-          preview: lines[index].trim().slice(0, 240),
+          preview: line.trim().slice(0, 240),
         });
         if (matches.length >= maxMatches) { truncated = true; break; }
       }
