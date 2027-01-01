@@ -3,33 +3,14 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Session } from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-fs';
 import type {} from '@deepseek-ai/dsh-sandbox-policy';
-
-export type GuardedSaveCode =
-  | 'FS_SANDBOX_UNAVAILABLE'
-  | 'FS_SANDBOX_DENIED'
-  | 'FS_INVALID_PATH'
-  | 'FS_NOT_REGULAR_FILE'
-  | 'FS_STALE_VERSION'
-  | 'FS_WRITE_FAILED';
+import type { GuardedSaveCode, GuardedSaveRequest, GuardedSaveResult } from './types.js';
+export type { GuardedSaveCode, GuardedSaveRequest, GuardedSaveResult } from './types.js';
 
 export class GuardedSaveError extends Error {
   constructor(readonly code: GuardedSaveCode, message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = 'GuardedSaveError';
   }
-}
-
-export interface GuardedSaveRequest {
-  /** Workspace-relative POSIX path; absolute paths and traversal are never accepted. */
-  path: string;
-  content: string;
-  /** Opaque version from the last authoritative read; null means create-only. */
-  expectedVersion: string | null;
-}
-
-export interface GuardedSaveResult {
-  operation: 'create' | 'update';
-  version: string;
 }
 
 type FsWriteIntent = NonNullable<Parameters<Context['fs']['writeText']>[2]>;
