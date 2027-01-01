@@ -24,18 +24,18 @@
 - No actual LSP server is started. Diagnostics are a pluggable seam with static/disabled fallback.
 
 ## Test evidence
-- Local targeted TypeScript compilation of Host/shared/layout modules: PASS.
-- Local targeted approval, hard-guard, bypass downgrade, unavailable-approval fallback, layout snapshot and handshake-version checks: PASS.
+- Earlier local targeted TypeScript compilation of Host/shared/layout modules: PASS (before the latest native service-adapter changes).
+- Earlier targeted approval, hard-guard, bypass downgrade, unavailable-approval fallback, layout snapshot and handshake-version assertions: PASS. New native policy and exact capability-probe tests are committed but awaiting CI execution.
 - Full `npm install`: NOT completed in the execution environment (network/dependency installation timed out).
 - Full `npm run typecheck`: BLOCKED because CodeMirror packages were not installed; after adding explicit listener typing, remaining diagnostics were unresolved CodeMirror module imports.
 - `npm run build`, `npm test`, `npm run pack:check`: NOT VERIFIED; build dependencies were not installed and the current runtime is Node 22.16.0, below the declared Node engine range.
-- GitHub Actions checks: no status records were reported for the latest commit at time of audit.
+- GitHub Actions: initial runs failed during `actions/checkout` because queued jobs attempted to fetch intermediate commit SHAs after `main` had advanced; no code tests ran in those attempts. CI was changed to serialize the main workflow and explicitly check out current `main`. Verification run `53120748995` is currently in progress; no passing result is claimed.
 
 ## DSH schema evidence
 - Client entry: upstream Client Modules documentation states that a browser package declares `dsh.client.platform: "web"` and exports `"./client"`; the bundle is registered as a lazy CJS factory using `window.__ModuleLoader__.load({id, factory})`.
 - Approval: upstream DSH approval reference documents `ctx.approval.request()`, closed outcomes and `approval/request` waterfall; tools reference documents `ctx.tools.guard()` as a monotonic final pre-dispatch denial.
 - Web route: upstream WebServer reference documents exact route registration via `ctx.webServer.register({kind:"exact", path, handler})`, with the authenticated Peer passed to the handler.
-- Sources: https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/client-modules ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/approval ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/tools ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/web-server
+- Sources: https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/client-modules ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/approval ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/tools ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/web-server ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/workspace ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/filesystem ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/lsp
 
 ## Release gate
 Do not describe this initial scaffold as production-ready until a real DSH 0.4.x installation validates Host loading, Client lazy-CJS materialization, route trust, approval answerer integration, and all four npm commands.
