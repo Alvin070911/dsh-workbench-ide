@@ -11,7 +11,7 @@
 
 ## 功能与边界
 
-当前工程实现 Agent/IDE 模式状态机、布局快照、CodeMirror 6 构建配置、Host 能力探测、原生审批策略桥接与 Client 审批卡片、终端/诊断适配器、协议握手及工作台 UI 骨架。多会话、Trajectory、Git/Diff、LSP Provider 启动和完整终端 UI 为后续集成项，不宣称已经全部实现。Inline Completion 默认关闭；Monaco 不打包。\n\n工作区只读访问适配 DSH `ctx.workspaceFiles` 的 `scopeOf/list/read/stat`，按 Session scope 操作。插件不直接调用无守卫文件写入；保存/编辑必须经 DSH `ctx.fs` 策略事件和沙箱执行管线。终端适配 DSH `ctx.terminalController` 的 `openForAgent/readScreen/attach/close`，不使用不受 Agent 沙箱约束的用户 shell `create`。这些服务的实机 Remote 路由与请求结构仍待目标 DSH 0.4.x 验证。
+当前工程实现 Agent/IDE 模式状态机、布局快照、CodeMirror 6 构建配置、Host 能力探测、原生审批策略桥接与 Client 审批卡片、工作区文件树、分页只读文件预览、终端/诊断适配器及协议握手。多会话完整工作流、Trajectory、Git/Diff、LSP Provider 启动和完整终端 UI 仍为后续集成项。Inline Completion 默认关闭；Monaco 不打包。\n\n工作区 Explorer 从 DSH Session 列表读取 `cwd`，经 `ctx.remote.workspaceFiles.list(sessionId, { path }, signal)` 懒加载目录，并通过 `read(sessionId, { path }, { offset, limit }, signal)` 分页读取文本。官方 `workspaceFiles` Remote 明确是只读服务，不提供写入；因此当前没有保存按钮/伪造写入接口。文件保存必须等待 DSH 提供可安全调用的 guarded filesystem Remote，或实现并验证基于 `ctx.fs` policy events 与 sandbox 的 Host 端 Remote。终端适配 DSH `ctx.terminalController` 的 `openForAgent/readScreen/attach/close`，不使用不受 Agent 沙箱约束的用户 shell `create`。这些服务的实机 Remote 路由与请求结构仍待目标 DSH 0.4.x 验证。
 
 ## 安全审批
 
