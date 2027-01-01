@@ -130,8 +130,10 @@ export async function searchWorkspaceNames(
     signal?.throwIfAborted();
     if (listing.truncated) truncated = true;
 
-    for (const entry of listing.entries) {
+    for (let entryIndex = 0; entryIndex < listing.entries.length; entryIndex++) {
       signal?.throwIfAborted();
+      const entry = listing.entries[entryIndex];
+      if (!entry) continue;
       entriesVisited++;
       const path = childPath(current.path, entry.name);
       if ((entry.type === 'file' || entry.type === 'directory') && entry.name.toLocaleLowerCase().includes(needle)) {
@@ -143,7 +145,7 @@ export async function searchWorkspaceNames(
         else truncated = true;
       }
       if (entriesVisited >= maxEntries) {
-        truncated = true;
+        if (entryIndex < listing.entries.length - 1) truncated = true;
         break;
       }
     }
