@@ -192,7 +192,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    }catch(error){
     if(ticket!==editorGeneration||path!==selectedFile)return;
     const fallback=document.createElement('textarea');fallback.className='dsh-wb-file-content';fallback.setAttribute('aria-label','File editor');fallback.spellcheck=false;fallback.value=value;fallback.readOnly=!canEdit||!atEof;fallback.addEventListener('input',()=>{if(key)coordinators.get(key)?.edit(fallback.value);});editor.replaceChildren(fallback);
-    const hint=document.createElement('div');hint.className='dsh-wb-editor-hint';hint.textContent='CodeMirror failed to load; using the read-only text fallback. '+(error instanceof Error?error.message:String(error));editor.append(hint);
+    const hint=document.createElement('div');hint.className='dsh-wb-editor-hint';hint.textContent='CodeMirror failed to load; using the guarded text fallback. '+(error instanceof Error?error.message:String(error));editor.append(hint);
    }
    if(!atEof&&selectedFile){const more=document.createElement('button');more.type='button';more.className='dsh-wb-load-more';more.textContent='Load next 200 lines';more.addEventListener('click',()=>{if(selectedFile)void openFile(selectedFile,true);});editor.append(more);}
   };
@@ -240,7 +240,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     loadedText=coordinator.state.document.content;loadedVersion=coordinator.state.document.version;canEdit=true;atEof=true;
     updateSaveState(coordinator.state);void renderEditor();
    }
-   renderTabs();
+   renderTabs();updateRestoreDraftButton();
   };
   openFile=async(path:string,append=false)=>{
    if(!activeSessionId)return;
