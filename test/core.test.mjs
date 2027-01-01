@@ -246,3 +246,113 @@ test('guarded save rejects an unverified sandbox backend mode and missing Sessio
   await assert.rejects(saveWorkspaceFile(valid.ctx, {}, { workspaceRoot: '/workspace', path: 'a.txt', content: 'x', expectedVersion: null }),
     error => error.code === 'FS_SANDBOX_DENIED');
 });
+
+test('guarded save rejects intermediate symlinks and non-directory parents before writing', async () => {
+  const linked = saveContext({ files: new Map([['/workspace/link', { type: 'symlink' }]]) });
+  await assert.rejects(
+    saveWorkspaceFile(linked.ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'link/secret.txt', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  );
+  assert.equal(linked.writes.length, 0);
+
+  const notDirectory = saveContext({ files: new Map([['/workspace/file', { type: 'file', version: 'v1' }]]) });
+  await assert.rejects(
+    saveWorkspaceFile(notDirectory.ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'file/child.txt', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_NOT_DIRECTORY',
+  );
+  assert.equal(notDirectory.writes.length, 0);
+});
+
+test('guarded save re-resolves policy immediately before publication', async () => {
+  const { ctx, writes } = saveContext();
+  let resolves = 0;
+  ctx.sandboxPolicy.resolve = () => {
+    resolves++;
+    return resolves === 1
+      ? { mode: 'workspace-write', workspaceRoot: '/workspace' }
+      : { mode: 'read-only', workspaceRoot: '/workspace' };
+  };
+  await assert.rejects(
+    saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  );
+  assert.equal(resolves, 2);
+  assert.equal(writes.length, 0);
+});
+
+test('guarded save rejects a workspace-root policy change during preflight', async () => {
+  const { ctx, writes } = saveContext();
+  let resolves = 0;
+  ctx.sandboxPolicy.resolve = () => {
+    resolves++;
+    return { mode: 'workspace-write', workspaceRoot: resolves === 1 ? '/workspace' : '/workspace-moved' };
+  };
+  await assert.rejects(
+    saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_STALE_VERSION',
+  );
+  assert.equal(writes.length, 0);
+});
+
+test('guarded save rejects binary content and malformed Unicode', async () => {
+  const { ctx, writes } = saveContext();
+  for (const content of ['nul\\0byte', String.fromCharCode(0xd800), String.fromCharCode(0xdc00)]) {
+    await assert.rejects(
+      saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content, expectedVersion: null }),
+      error => error.code === 'FS_INVALID_TEXT',
+    );
+  }
+  assert.equal(writes.length, 0);
+});
+
+test('guarded save enforces the UTF-8 byte limit rather than JavaScript character count', async () => {
+  const { ctx, writes } = saveContext();
+  const overLimit = '界'.repeat(Math.floor(2 * 1024 * 1024 / 3) + 1);
+  await assert.rejects(
+    saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'large.txt', content: overLimit, expectedVersion: null }),
+    error => error.code === 'FS_FILE_TOO_LARGE',
+  );
+  assert.equal(writes.length, 0);
+});
+
+test('guarded save detects a file deleted between read and publication', async () => {
+  const files = new Map([['/workspace/a.txt', { type: 'file', version: 'v1' }]]);
+  const { ctx, writes } = saveContext({ files });
+  ctx.fs.stat = async () => undefined;
+  await assert.rejects(
+    saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content: 'updated', expectedVersion: 'v1' }),
+    error => error.code === 'FS_STALE_VERSION',
+  );
+  assert.equal(writes.length, 0);
+});
+
+test('concurrent create-only saves of the same path publish at most once', async () => {
+  const { ctx, files, writes } = saveContext();
+  const write = ctx.fs.writeText;
+  ctx.fs.writeText = async (target, content, expected, signal, policy) => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (expected?.kind === 'createIfAbsent' && files.has(target.displayPath)) {
+      throw Object.assign(new Error('already exists'), { code: 'FS_ALREADY_EXISTS' });
+    }
+    return write(target, content, expected, signal, policy);
+  };
+  const request = { workspaceRoot: '/workspace', path: 'created.txt', content: 'x', expectedVersion: null };
+  const results = await Promise.allSettled([
+    saveWorkspaceFile(ctx, { id: 'session-1' }, request),
+    saveWorkspaceFile(ctx, { id: 'session-1' }, request),
+  ]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(results.filter(result => result.status === 'rejected' && result.reason.code === 'FS_STALE_VERSION').length, 1);
+  assert.equal(writes.length, 1);
+});
+
+test('guarded save maps a file disappearing inside the filesystem write to a conflict', async () => {
+  const { ctx } = saveContext({ failWrite: Object.assign(new Error('not found'), { code: 'FS_NOT_FOUND' }) });
+  const files = new Map([['/workspace/a.txt', { type: 'file', version: 'v1' }]]);
+  ctx.fs.stat = async target => files.get(target.displayPath);
+  await assert.rejects(
+    saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content: 'updated', expectedVersion: 'v1' }),
+    error => error.code === 'FS_STALE_VERSION',
+  );
+});
+
