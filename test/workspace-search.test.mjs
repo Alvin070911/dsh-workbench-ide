@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchWorkspaceNames } from '../dist/client/workspace.js';
+import { searchWorkspaceNames } from '../dist/client/client/workspace.js';
 
 function listing(entries, truncated = false) { return { entries, truncated }; }
 
