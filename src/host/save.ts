@@ -31,6 +31,17 @@ function validateRelativePath(value: string): string {
   return parts.join('/');
 }
 
+function sameWorkspaceRoot(left: string, right: string): boolean {
+  const isWindows = (value: string) => /^[A-Za-z]:[\\/]/u.test(value) || value.startsWith('\\\\');
+  const leftWindows = isWindows(left);
+  const rightWindows = isWindows(right);
+  if (leftWindows !== rightWindows || !left || !right) return false;
+  const normalize = (value: string) => value.replace(/\\/gu, '/').replace(/[\\/]+$/u, '');
+  const a = normalize(left);
+  const b = normalize(right);
+  return leftWindows ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
 function errorCode(error: unknown): string | undefined {
   if (!error || typeof error !== 'object') return undefined;
   const code = (error as { code?: unknown }).code;
@@ -69,7 +80,7 @@ export function probeWorkspaceSave(ctx: Context, session: Session): GuardedSaveC
     if (!policy.workspaceRoot || !isAbsolute(policy.workspaceRoot) || policy.workspaceRoot.includes(String.fromCharCode(0))) {
       return { enabled: false, code: 'FS_SANDBOX_DENIED', mode: policy.mode, reason: 'The Session workspace root is invalid.' };
     }
-    return { enabled: true, mode: policy.mode };
+    return { enabled: true, mode: policy.mode, workspaceRoot: policy.workspaceRoot };
   } catch {
     return { enabled: false, code: 'FS_SANDBOX_DENIED', reason: 'The DSH sandbox policy could not be resolved for this Session.' };
   }
@@ -122,6 +133,10 @@ export async function saveWorkspaceFile(
   }
   if (!policy.workspaceRoot || !isAbsolute(policy.workspaceRoot) || policy.workspaceRoot.includes('\0')) {
     return fail('FS_SANDBOX_DENIED', 'The Session workspace root is invalid.');
+  }
+
+  if (typeof request.workspaceRoot !== 'string' || !sameWorkspaceRoot(request.workspaceRoot, policy.workspaceRoot)) {
+    return fail('FS_STALE_VERSION', 'The Session workspace changed since this file was loaded; reopen the file before saving.');
   }
 
   const relativePath = validateRelativePath(request.path);
