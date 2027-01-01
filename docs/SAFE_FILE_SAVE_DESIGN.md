@@ -64,7 +64,16 @@ The Host requires the sandbox-enforcing filesystem backend. Plain `dsh-fs-local`
 - States: empty, clean, dirty, saving, conflict, error.
 - Session/file navigation asks before discarding dirty, saving, conflicted, or failed buffers.
 - Cancel/navigation invalidates stale responses; the save coordinator does not apply old Session results to the new document.
-- Current editor is CodeMirror 6 with one coordinator per open tab, file-type language extensions, undo/redo, wrapping, font-size controls and read-only Diff view.
+- Current editor is CodeMirror 6 with one coordinator per open tab, file-type language extensions, line numbers, undo/redo, wrapping, font-size controls and read-only Diff view.
+- Local IndexedDB draft backup is opt-in and disabled by default. When enabled it stores content only on this browser, automatically restores drafts based on the same file version, and asks before restoring stale-base content. Disabling the option clears the draft store.
+
+## Guarded mutations
+
+- Create file: `writeText(..., { kind: 'createIfAbsent' }, ..., sessionPolicy)`; existing paths are never overwritten.
+- Rename file: `moveFile()` requires the source's observed version and uses `createIfAbsent` for the destination. If destination publication succeeds but source cleanup fails, the Remote reports the partial result and the UI does not pretend the source vanished.
+- Delete file: `deleteFile()` requires the observed source version and the per-call Session sandbox policy.
+- All mutation paths are workspace-relative, reject traversal and symlinks, verify parent directories and canonical containment, and re-resolve Session policy before mutation.
+- Directory creation is intentionally unavailable: the pinned `0.4.0-rc.2` FileSystem surface does not define a directory-creation operation.
 
 ## Tests in CI
 
@@ -81,6 +90,7 @@ Current automated coverage includes:
 - create/update contention, simultaneous same-name create, deletion after read, post-preflight sandbox denial and cancellation after filesystem inspection;
 - canonical workspace containment;
 - create-only and replace-if-version semantics;
+- version-guarded rename, destination collision/traversal/symlink denial, and version-guarded delete;
 - stale version conflict;
 - cancellation and dirty-buffer preservation;
 - editing while a save is in flight;
