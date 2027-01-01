@@ -1,8 +1,8 @@
 # Self-audit / 自检报告
 
-## Latest status — 2027-01-01: P0/P1 hardening and expanded P2 workbench
+## Latest status — 2027-01-01: P0/P1 hardening, P2 settings/search and initial P3 integrations
 
-**P0 guarded-save code and generated Remote wiring are present, but real DSH Host/Client profile acceptance is still external and unverified. P1 now also rejects unknown policies during rename/delete and has regression coverage. P2 adds bounded workspace name and content search, Session/root-scoped preference persistence, restorable tabs/expanded directories, panel-width controls, theme selection and core English/Simplified Chinese labels.** CI success is not proof that an actual DSH profile loaded the Host Remote, Client Remote or sandbox provider.
+**P0 guarded-save code and generated Remote wiring are present, but real DSH Host/Client profile acceptance is still external and unverified. P1 rejects unknown policies during rename/delete. P2 now includes an independent settings center, bounded name/content search, result-to-line navigation and broader English/Simplified Chinese status labels. Initial P3 integrations add a DSH-backed terminal view, read-only Git inspection, a limited Problems panel and a Session-scoped LSP query Remote.** CI success is not proof that an actual DSH profile loaded the Host Remotes, terminal client service, LSP provider or sandbox provider.
 
 ### P0 gate
 - Typert generator, Host service, Session lookup projection, Client mount, guarded save and UI code are present.
@@ -54,7 +54,7 @@
 - Fixed protocol constants and handshake response containing the resolved configuration, capabilities, compatibility boolean and warnings.
 - Authenticated exact WebServer route at `/dsh-workbench-ide/v1`; Client uses same-origin POST.
 - Client bundle build emits the DSH lazy-CJS factory registration shape `window.__ModuleLoader__.load({id, factory})`, with CodeMirror dependencies bundled.
-- Capability probing now checks the documented DSH service contracts: `workspaceFiles.scopeOf/list/read/stat`, `terminalController.openForAgent/readScreen/attach/close`, `approval.setPolicy`, `tools.guard`, and `lsp.query`; terminal and diagnostics downgrade when those exact methods are absent.
+- Capability probing now checks the documented DSH service contracts: `workspaceFiles.scopeOf/list/read/stat`, `terminalController.environment/shells/list/create/watch/retain/attach/close`, `approval.setPolicy`, `tools.guard`, and `lsp.query`; terminal and diagnostics downgrade when those exact methods are absent.
 - `ctx.tools.guard()` monotonic final guard screens command-like arguments against hardGuardCommands and denies matching tool dispatches. It cannot grant permission or bypass the DSH sandbox.
 - Native DSH approval policy bridge: the Host calls `ctx.approval.setPolicy(agent, 'ask')` for already-live agents, and appends the official `approval/policy` session event (the same initialization path as DSH's exported `setApprovalPolicy`) for `agent/created` before the first prompt, including startup/resume sources. `manual` and `auto-policy` conservatively map to native `ask`; dynamic risk-based `auto-policy` is not implemented. `bypass` is always forced to `manual`, even when `allowBypass=true`, because the documented DSH policy API only exposes `ask`/`never` and no supported bypass grant API. No answerer is fabricated; without a real answerer, DSH returns `unavailable` and denies.
 
@@ -62,8 +62,8 @@
 - Client approval answerer is implemented over the official forwarded Remote waterfall: `ctx.remote.$on('approval/request', function (request, next) { ... })`. It resolves ownership through `ctx.sessions.scopeOf(this)`, delegates out-of-scope requests via `next()`, and presents only tool name, session, call id and reason. Explicit Allow once returns `allowed-once`; Reject returns `rejected`; abort and plugin disposal return `cancelled`. The Host deliberately does not register a competing `approval/request` listener, preserving DSH's shipped Remote forwarder. The approval card is mounted independently of the Workbench slot and has an abort-aware queue. Real DSH 0.4.x transport, scope routing and UI lifecycle still require integration testing.
 - `auto-policy` currently maps conservatively to native `ask`; no risk-classification/Auto-review provider mapping exists yet.
 - The Client now has a working approval decision queue/card surface, but remains a workbench shell rather than the full Explorer/multi-tab save/rename/Diff/Git/terminal/Problems/session/Trajectory product.
-- Workspace adapter uses the documented session-scoped `workspaceFiles` read/list/stat API. It intentionally exposes no direct write: edits must traverse `ctx.fs` policy events and the DSH sandbox. Terminal adapter uses `terminalController.openForAgent` (not unrestricted user-shell `create`), `readScreen`, `attach`, and `close`. The exact Remote routing/request payloads and 0.4.x runtime permissions remain unverified.
-- No actual LSP server is started. Diagnostics are a pluggable seam with static/disabled fallback.
+- Workspace adapter uses the documented session-scoped `workspaceFiles` read/list/stat API. It intentionally exposes no direct write: edits must traverse `ctx.fs` policy events and the DSH sandbox. Terminal panel now consumes DSH `webTerminals` and its generated `terminal` Remote; it uses the documented user-terminal create/attach/watch/retain/close path. The embedded rendering remains a basic text view, and real DSH permissions/transport still require runtime acceptance.
+- The plugin now exposes a Session-scoped LSP query Remote for the documented four read-only operations; it does not start or configure an LSP provider. Problems currently covers JSON/JSONC syntax and save conflicts/errors only.
 
 ## Test evidence
 - GitHub Actions verification run **53121425460**: PASS on Node 24.22.3. All steps completed successfully: dependency installation, `npm run typecheck`, `npm run build`, `npm test`, and `npm run pack:check`.
