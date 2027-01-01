@@ -72,10 +72,10 @@ function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write'
   const fs = {
     sandboxMode,
     async resolve(path, options = {}) {
-      const full = path.startsWith('/') ? path : options.cwd.replace(/\\/$/, '') + '/' + path;
+      const full = path.startsWith('/') ? path : (options.cwd.endsWith('/') ? options.cwd.slice(0, -1) : options.cwd) + '/' + path;
       return { displayPath: full, targetKey: full };
     },
-    contains(parent, child) { return child.displayPath === parent.displayPath || child.displayPath.startsWith(parent.displayPath.replace(/\\/$/, '') + '/'); },
+    contains(parent, child) { return child.displayPath === parent.displayPath || child.displayPath.startsWith((parent.displayPath.endsWith('/') ? parent.displayPath.slice(0, -1) : parent.displayPath) + '/'); },
     async lstat(path, options = {}) {
       const full = options.cwd.replace(/\\/$/, '') + '/' + path;
       return files.has(full) ? { type: files.get(full).type ?? 'file' } : undefined;
