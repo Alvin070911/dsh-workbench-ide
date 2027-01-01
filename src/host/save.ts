@@ -57,7 +57,7 @@ export async function saveWorkspaceFile(
   } catch {
     return fail('FS_SANDBOX_UNAVAILABLE', 'The DSH sandbox-enforcing filesystem is unavailable.');
   }
-  if (!fs || fs.sandboxMode === undefined || !sandboxPolicy) {
+  if (!fs || !['read-only', 'workspace-write', 'danger-full-access'].includes(fs.sandboxMode) || !sandboxPolicy) {
     return fail('FS_SANDBOX_UNAVAILABLE', 'The DSH sandbox-enforcing filesystem is unavailable.');
   }
 
