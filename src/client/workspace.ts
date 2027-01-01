@@ -9,6 +9,8 @@ export interface WorkspaceListing {
   truncated: boolean;
 }
 export interface WorkspacePage {
+  /** Opaque DSH filesystem version captured by the page read. */
+  version?: string;
   offset: number;
   text: string;
   lines: number;
