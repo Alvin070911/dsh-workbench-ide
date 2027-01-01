@@ -11,13 +11,13 @@
 
 ## 功能与边界
 
-当前工程实现 Agent/IDE 模式状态机、布局快照、CodeMirror 6 构建配置、Host 能力探测、原生审批策略桥接、终端/诊断适配器、协议握手及工作台 UI 骨架。多会话、Trajectory、Git/Diff、LSP Provider 启动和完整终端 UI 为后续集成项，不宣称已经全部实现。Inline Completion 默认关闭；Monaco 不打包。\n\n工作区只读访问适配 DSH `ctx.workspaceFiles` 的 `scopeOf/list/read/stat`，按 Session scope 操作。插件不直接调用无守卫文件写入；保存/编辑必须经 DSH `ctx.fs` 策略事件和沙箱执行管线。终端适配 DSH `ctx.terminalController` 的 `openForAgent/readScreen/attach/close`，不使用不受 Agent 沙箱约束的用户 shell `create`。这些服务的实机 Remote 路由与请求结构仍待目标 DSH 0.4.x 验证。
+当前工程实现 Agent/IDE 模式状态机、布局快照、CodeMirror 6 构建配置、Host 能力探测、原生审批策略桥接与 Client 审批卡片、终端/诊断适配器、协议握手及工作台 UI 骨架。多会话、Trajectory、Git/Diff、LSP Provider 启动和完整终端 UI 为后续集成项，不宣称已经全部实现。Inline Completion 默认关闭；Monaco 不打包。\n\n工作区只读访问适配 DSH `ctx.workspaceFiles` 的 `scopeOf/list/read/stat`，按 Session scope 操作。插件不直接调用无守卫文件写入；保存/编辑必须经 DSH `ctx.fs` 策略事件和沙箱执行管线。终端适配 DSH `ctx.terminalController` 的 `openForAgent/readScreen/attach/close`，不使用不受 Agent 沙箱约束的用户 shell `create`。这些服务的实机 Remote 路由与请求结构仍待目标 DSH 0.4.x 验证。
 
 ## 安全审批
 
 默认 `approvalMode: auto-policy`、`approvalUnavailableFallback: manual`、`allowBypass: false`。Host 对已有 Agent 使用 `ctx.approval.setPolicy(agent, 'ask')`，对 `agent/created` 中尚未开始首轮的 Agent 直接写入官方 `approval/policy` session event（等价于 DSH 导出的 `setApprovalPolicy` 初始化路径），避免产生虚假的用户消息；`manual` 与 `auto-policy` 当前均保守映射为原生 `ask`。`auto-policy` 的风险分级规则尚未实现。审批服务不可用或策略写入失败时不会授权；没有 answerer 时 DSH 原生结果为 `unavailable` 并拒绝操作。hard guard 仅初筛，命中由最终 guard 拒绝工具分发。当前文档化 DSH 策略只有 `ask`/`never`，没有可验证的 bypass 授权 API，因此即使 `allowBypass: true`，`bypass` 也强制降级为 `manual`。
 
-**重要限制：** Host 已按官方 DSH API 使用 `ctx.approval.setPolicy(agent, 'ask')`，并监听 `agent/created` 为新建/恢复 Agent 设置策略。但 `approval/request` 人工 answerer waterfall 尚未接入工作台 UI；在此之前没有 answerer 的请求会由 DSH 返回 `unavailable` 并拒绝。该实现尚未在真实 DSH 0.4.x 安装上验证。
+**审批交互：** Client 注入 DSH `remote` 与 `sessions`，通过官方 `ctx.remote.$on('approval/request', listener)` 接收 Remote 转发的 Agent-scoped waterfall。仅处理 `ctx.sessions.scopeOf(this)` 能确认归属的 Session；其他请求调用 `next()` 委托，不抢占 Host 已安装的 Remote forwarder。工作台展示工具名、Session、调用 ID 和原因，不重复展示工具参数；用户只能选择一次性允许或拒绝。Abort、插件卸载均返回 `cancelled`，不会默认允许。该路径参照 DSH 官方 `ui-approval` Client 实现，但仍需在真实 DSH 0.4.x 环境验证 Remote 传输、作用域与 UI 生命周期。
 
 ## 开发与校验
 
