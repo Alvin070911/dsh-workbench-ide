@@ -89,6 +89,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let fontSize=13;
   let diffVisible=false;
   const tabKey=(sessionId:string,path:string)=>JSON.stringify([sessionId,path]);
+  let openFile:(path:string,append?:boolean)=>Promise<void>=async()=>undefined;
   const activeCoordinator=()=>activeKey?coordinators.get(activeKey):undefined;
   const updateSaveState=(value:SaveState)=>{
    saveButton.disabled=value.status!=='dirty'&&value.status!=='error';
@@ -183,7 +184,6 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    }catch(error){if(controller.signal.aborted||token!==generation)return;listings.set(path,{loading:false,error:error instanceof Error?error.message:String(error)});renderTree();}
    finally{requests.delete(controller);}
   };
-  let openFile:(path:string,append?:boolean)=>Promise<void>=async()=>undefined;
   const renderTree=()=>{
    tree.replaceChildren();
    if(!workspaceRoot)return;
@@ -238,7 +238,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(!append){loadedText='';nextOffset=0;atEof=false;void renderEditor();}
    try{
     const page=unwrapRemote<WorkspacePage>(await ctx.remote.workspaceFiles.read(sessionId,{path},{offset:nextOffset,limit:200},controller.signal));
-    if(controller.signal.aborted||token!==readGeneration||generation<0||selectedFile!==path||activeKey!==key)return;
+    if(controller.signal.aborted||token!==readGeneration||selectedFile!==path||activeKey!==key)return;
     if(typeof page.version!=='string'||!page.version){
      atEof=true;canEdit=false;saveState.textContent='File version unavailable · editing disabled';saveButton.disabled=true;loadedText='This DSH file provider did not return a version token. The file remains read-only.';void renderEditor();return;
     }
