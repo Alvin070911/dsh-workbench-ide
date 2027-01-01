@@ -58,7 +58,9 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
 
   const bottomPanel=root.querySelector<HTMLElement>('.dsh-wb-bottom-panel')!;
   const terminalPanel=root.querySelector<HTMLElement>('.dsh-wb-terminal-panel')!;
-  const problemsPanel=root.querySelector<HTMLElement>('.dsh-wb-problems-panel')!;\n  const lspPanel=root.querySelector<HTMLElement>('.dsh-wb-lsp-panel')!;\n  const lspResults=root.querySelector<HTMLElement>('.dsh-wb-lsp-results')!;
+  const problemsPanel=root.querySelector<HTMLElement>('.dsh-wb-problems-panel')!;
+  const lspPanel=root.querySelector<HTMLElement>('.dsh-wb-lsp-panel')!;
+  const lspResults=root.querySelector<HTMLElement>('.dsh-wb-lsp-results')!;
   const gitPanel=root.querySelector<HTMLElement>('.dsh-wb-git-panel')!;
   const terminalScreen=root.querySelector<HTMLElement>('.dsh-wb-terminal-screen')!;
   const terminalState=root.querySelector<HTMLElement>('.dsh-wb-terminal-state')!;
@@ -131,7 +133,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   root.querySelectorAll<HTMLButtonElement>('[data-bottom-tab]').forEach(button=>button.addEventListener('click',()=>showBottomPanel(button.dataset.bottomTab as 'terminal'|'problems'|'lsp'|'git')));
   root.querySelector<HTMLButtonElement>('.dsh-wb-bottom-close')!.addEventListener('click',()=>{bottomPanel.hidden=true;});
   root.querySelector<HTMLButtonElement>('.dsh-wb-terminal')!.addEventListener('click',()=>showBottomPanel('terminal'));
-  root.querySelector<HTMLButtonElement>('.dsh-wb-problems')!.addEventListener('click',()=>showBottomPanel('problems'));\n  root.querySelector<HTMLButtonElement>('.dsh-wb-lsp')!.addEventListener('click',()=>showBottomPanel('lsp'));
+  root.querySelector<HTMLButtonElement>('.dsh-wb-problems')!.addEventListener('click',()=>showBottomPanel('problems'));
+  root.querySelector<HTMLButtonElement>('.dsh-wb-lsp')!.addEventListener('click',()=>showBottomPanel('lsp'));
   root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-new')!.addEventListener('click',()=>{stopTerminalView();terminalScreen.textContent='';startTerminal();});
   root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!.addEventListener('click',()=>{void terminalView?.close().finally(stopTerminalView);});
   terminalInput.addEventListener('submit',event=>{event.preventDefault();const input=terminalInput.querySelector<HTMLInputElement>('input')!;if(!terminalView||!input.value)return;terminalView.write(input.value+'\r',true);input.value='';});
