@@ -8,3 +8,58 @@ test('workspace child paths preserve POSIX and Windows roots and reject traversa
 test('workspace entries sort directories before files with natural case-insensitive order',()=>{const entries=[{name:'file10',type:'file'},{name:'z',type:'directory'},{name:'file2',type:'file'},{name:'A',type:'directory'},{name:'link',type:'other'}];assert.deepEqual(sortWorkspaceEntries(entries).map(x=>x.name),['A','z','file2','file10','link']);});
 test('workspace Remote results unwrap values and surface failures',()=>{assert.deepEqual(unwrapRemote({ok:true,value:{entries:[]}}),{entries:[]});assert.throws(()=>unwrapRemote({ok:false,error:{code:'workspace-file/outside-workspace',message:'outside'}}),/outside/);});
 test('paged workspace text appends without losing page boundaries',()=>{assert.equal(appendPage('',{offset:1,text:'one',lines:1,eof:false}),'one');assert.equal(appendPage('one',{offset:2,text:'two',lines:1,eof:true}),'one\\ntwo');});
+
+import { SaveCoordinator } from '../dist/client/client/save.js';
+test('save coordinator uses optimistic versions and marks a successful save clean', async () => {
+  const requests = [];
+  const coordinator = new SaveCoordinator({ save: async (request) => { requests.push(request); return { operation: 'update', version: 'v2' }; } });
+  coordinator.load({ sessionId: 's1', path: '/work/a.ts', content: 'before', version: 'v1' });
+  coordinator.edit('after');
+  assert.equal(coordinator.state.status, 'dirty');
+  assert.equal(await coordinator.save(), true);
+  assert.deepEqual(requests[0], { sessionId: 's1', path: '/work/a.ts', content: 'after', expectedVersion: 'v1' });
+  assert.equal(coordinator.state.status, 'clean');
+  assert.equal(coordinator.state.document.version, 'v2');
+});
+
+test('save coordinator preserves dirty content on stale-version conflict', async () => {
+  const coordinator = new SaveCoordinator({ save: async () => { throw Object.assign(new Error('stale'), { code: 'FS_STALE_VERSION' }); } });
+  coordinator.load({ sessionId: 's1', path: '/work/a.ts', content: 'base', version: 'v1' });
+  coordinator.edit('user edits');
+  assert.equal(await coordinator.save(), false);
+  assert.equal(coordinator.state.status, 'conflict');
+  assert.equal(coordinator.state.document.content, 'user edits');
+  assert.equal(coordinator.state.document.version, 'v1');
+});
+
+test('edits during save are serialized and remain dirty against the returned version', async () => {
+  let resolveSave;
+  const requests = [];
+  const coordinator = new SaveCoordinator({ save: (request) => { requests.push(request); return new Promise(resolve => { resolveSave = resolve; }); } });
+  coordinator.load({ sessionId: 's1', path: '/work/a.ts', content: 'base', version: 'v1' });
+  coordinator.edit('submitted');
+  const pending = coordinator.save();
+  coordinator.edit('typed while saving');
+  assert.equal(coordinator.state.status, 'saving');
+  assert.equal(await coordinator.save(), false);
+  resolveSave({ operation: 'update', version: 'v2' });
+  assert.equal(await pending, true);
+  assert.equal(coordinator.state.status, 'dirty');
+  assert.equal(coordinator.state.document.content, 'typed while saving');
+  assert.equal(coordinator.state.document.version, 'v2');
+  assert.equal(requests.length, 1);
+});
+
+test('loading another session aborts an in-flight save without changing the new document', async () => {
+  let observedSignal;
+  const coordinator = new SaveCoordinator({ save: (_request, signal) => { observedSignal = signal; return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })); } });
+  coordinator.load({ sessionId: 's1', path: '/work/a.ts', content: 'base', version: 'v1' });
+  coordinator.edit('pending');
+  const pending = coordinator.save();
+  coordinator.load({ sessionId: 's2', path: '/other/b.ts', content: 'other', version: 'v9' });
+  assert.equal(observedSignal.aborted, true);
+  assert.equal(await pending, false);
+  assert.equal(coordinator.state.status, 'clean');
+  assert.equal(coordinator.state.document.sessionId, 's2');
+  assert.equal(coordinator.state.document.content, 'other');
+});
