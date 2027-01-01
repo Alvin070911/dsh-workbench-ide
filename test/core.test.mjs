@@ -3,7 +3,7 @@ test('approval queue only resolves after an explicit one-shot decision',async()=
 test('approval queue abort and disposal fail closed',async()=>{const q=new ApprovalQueue();const controller=new AbortController();const aborted=q.ask({toolName:'shell.exec',signal:controller.signal},'session-b');controller.abort();assert.equal(await aborted,'cancelled');const pending=q.ask({toolName:'fs.write'},'session-c');q.dispose();assert.equal(await pending,'cancelled');assert.equal(q.pending.length,0)});
 test('already-aborted approval never enters the pending queue',async()=>{const q=new ApprovalQueue();const controller=new AbortController();controller.abort();assert.equal(await q.ask({toolName:'tool',signal:controller.signal},'session-d'),'cancelled');assert.equal(q.pending.length,0)});
 
-import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,workspaceRelativePath,sameWorkspaceRoot}from'../dist/client/client/workspace.js';
+import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,workspaceRelativePath,sameWorkspaceRoot,searchWorkspaceContent}from'../dist/client/client/workspace.js';
 test('workspace child paths preserve POSIX and Windows roots and reject traversal-like names',()=>{assert.equal(childPath('/work/app','src'),'/work/app/src');assert.equal(childPath('C:\\work\\app','src'),'C:\\work\\app\\src');assert.throws(()=>childPath('/work','..'));assert.throws(()=>childPath('/work','a/b'));});
 test('workspace save paths are relative and cannot escape the Session root',()=>{assert.equal(workspaceRelativePath('/work/app','/work/app/src/a.ts'),'src/a.ts');assert.equal(workspaceRelativePath(['C:', 'work', 'app'].join(String.fromCharCode(92)),['C:', 'work', 'app', 'src', 'a.ts'].join(String.fromCharCode(92))),'src/a.ts');assert.throws(()=>workspaceRelativePath('/work/app','/work/other/a.ts'));});
 test('workspace root comparison is platform-aware and exact', () => {
@@ -574,3 +574,65 @@ for (const nextPolicy of [
     assert.equal(calls, 2);
   });
 }
+
+
+test('bounded workspace content search finds nested text matches with line numbers', async () => {
+  const tree = new Map([
+    ['/work', { entries: [{ name: 'src', type: 'directory' }, { name: 'README.md', type: 'file', size: 18 }], truncated: false }],
+    ['/work/src', { entries: [{ name: 'app.ts', type: 'file', size: 24 }], truncated: false }],
+  ]);
+  const content = new Map([
+    ['/work/README.md', 'Welcome\\nNo match\\n'],
+    ['/work/src/app.ts', 'const value = 1;\\nneedle();\\n'],
+  ]);
+  const result = await searchWorkspaceContent('/work', 'NEEDLE',
+    async path => tree.get(path),
+    async (path, offset, limit) => {
+      const lines = content.get(path).split('\\n');
+      const text = lines.slice(offset, offset + limit).join('\\n') + (offset + limit >= lines.length ? '' : '\\n');
+      return { version: 'v1', offset, text, lines: Math.max(0, Math.min(limit, lines.length - offset)), eof: offset + limit >= lines.length };
+    });
+  assert.equal(result.matches.length, 1);
+  assert.equal(result.matches[0].relativePath, 'src/app.ts');
+  assert.equal(result.matches[0].line, 2);
+  assert.equal(result.matches[0].preview, 'needle();');
+  assert.equal(result.truncated, false);
+});
+
+test('workspace content search skips known oversized files and reports truncation', async () => {
+  let reads = 0;
+  const result = await searchWorkspaceContent('/work', 'x',
+    async () => ({ entries: [{ name: 'large.txt', type: 'file', size: 2 * 1024 * 1024 }], truncated: false }),
+    async () => { reads++; throw new Error('oversized file must not be read'); });
+  assert.equal(reads, 0);
+  assert.equal(result.filesRead, 0);
+  assert.equal(result.truncated, true);
+});
+
+test('workspace content search enforces file and total byte limits', async () => {
+  let reads = 0;
+  const result = await searchWorkspaceContent('/work', 'absent',
+    async () => ({ entries: [{ name: 'a.txt', type: 'file' }, { name: 'b.txt', type: 'file' }], truncated: false }),
+    async (path, offset) => {
+      reads++;
+      return { version: 'v1', offset, text: 'x'.repeat(700000), lines: 1, eof: true };
+    }, undefined, { maxFileBytes: 800000, maxTotalBytes: 1000000 });
+  assert.equal(result.bytesRead, 700000);
+  assert.equal(result.truncated, true);
+  assert.ok(reads <= 2);
+});
+
+test('workspace content search rejects non-progressing pages instead of looping', async () => {
+  const result = await searchWorkspaceContent('/work', 'needle',
+    async () => ({ entries: [{ name: 'a.txt', type: 'file' }], truncated: false }),
+    async (_path, offset) => ({ version: 'v1', offset, text: '', lines: 0, eof: false }));
+  assert.equal(result.matches.length, 0);
+  assert.equal(result.truncated, true);
+});
+
+test('workspace content search aborts between directory and file operations', async () => {
+  const controller = new AbortController();
+  await assert.rejects(searchWorkspaceContent('/work', 'needle',
+    async () => ({ entries: [{ name: 'a.txt', type: 'file' }], truncated: false }),
+    async () => { controller.abort(); throw new Error('aborted'); }, controller.signal));
+});
