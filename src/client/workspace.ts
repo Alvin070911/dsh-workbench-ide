@@ -56,7 +56,7 @@ export function workspaceRelativePath(root: string, absolutePath: string): strin
     ? candidate.toLowerCase().startsWith(prefix.toLowerCase())
     : candidate.startsWith(prefix);
   if (!matches) throw new Error('The selected file is outside the Session workspace.');
-  const relative = candidate.slice(prefix.length).replace(/\\\\/gu, '/');
+  const relative = candidate.slice(prefix.length).replace(/\\/gu, '/');
   if (!relative || relative.split('/').some(part => !part || part === '.' || part === '..')) {
     throw new Error('The selected file path is invalid.');
   }
@@ -66,5 +66,5 @@ export function workspaceRelativePath(root: string, absolutePath: string): strin
 export function appendPage(previous: string, page: WorkspacePage): string {
   if (!previous) return page.text;
   if (!page.text) return previous;
-  return previous + '\\n' + page.text;
+  return previous + '\n' + page.text;
 }
