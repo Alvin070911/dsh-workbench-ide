@@ -8,5 +8,5 @@ await build({entryPoints:['src/shared/protocol.ts','src/shared/types.ts','src/sh
 execFileSync('npx',['tsc','--emitDeclarationOnly','--declaration','--outDir','dist/host','--rootDir','src','-p','tsconfig.json'],{stdio:'inherit'});
 execFileSync('npx',['tsc','--emitDeclarationOnly','--declaration','--outDir','dist/client','--rootDir','src','-p','tsconfig.json'],{stdio:'inherit'});
 await build({entryPoints:['src/client/state/layout.ts'],outdir:'dist/client/state',bundle:false,platform:'browser',format:'esm',target:'es2022'});
-await build({entryPoints:['src/client/approval.ts','src/client/workspace.ts','src/client/save.ts','src/client/editor/diff.ts'],outdir:'dist/client/client',bundle:false,platform:'browser',format:'esm',target:'es2022'});
+await build({entryPoints:['src/client/approval.ts','src/client/workspace.ts','src/client/save.ts','src/client/editor/diff.ts','src/client/editor/drafts.ts'],outdir:'dist/client/client',bundle:false,platform:'browser',format:'esm',target:'es2022'});
 await import('./build-client.mjs');
