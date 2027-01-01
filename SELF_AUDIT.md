@@ -24,12 +24,11 @@
 - No actual LSP server is started. Diagnostics are a pluggable seam with static/disabled fallback.
 
 ## Test evidence
-- Earlier local targeted TypeScript compilation of Host/shared/layout modules: PASS (before the latest native service-adapter changes).
-- Earlier targeted approval, hard-guard, bypass downgrade, unavailable-approval fallback, layout snapshot and handshake-version assertions: PASS. New native policy and exact capability-probe tests are committed but awaiting CI execution.
-- Full `npm install`: NOT completed in the execution environment (network/dependency installation timed out).
-- Full `npm run typecheck`: BLOCKED because CodeMirror packages were not installed; after adding explicit listener typing, remaining diagnostics were unresolved CodeMirror module imports.
-- `npm run build`, `npm test`, `npm run pack:check`: NOT VERIFIED; build dependencies were not installed and the current runtime is Node 22.16.0, below the declared Node engine range.
-- GitHub Actions: initial runs failed during `actions/checkout` because queued jobs attempted to fetch intermediate commit SHAs after `main` had advanced; no code tests ran in those attempts. CI was changed to serialize the main workflow and explicitly check out current `main`. Verification run `53120748995` is currently in progress; no passing result is claimed.
+- GitHub Actions verification run **53120806487**: PASS on Node 24.22.3. All steps completed successfully: dependency installation, `npm run typecheck`, `npm run build`, `npm test`, and `npm run pack:check`.
+- Validated commit: `5d8b3c66fa9c736beccc34447177d7b1e6ab5f487c881f54fcc5f82eede53092`. The later audit-only documentation update does not change executable source.
+- Earlier local targeted Host/shared/layout checks also passed; the GitHub Actions run is the authoritative full verification for the tested commit.
+- Initial CI attempts failed before code execution because this repository uses SHA-256 Git object IDs while the runner initialized SHA-1. The workflow now configures `init.defaultObjectFormat=sha256` before checkout; the successful run confirms this fix.
+- Real DSH 0.4.x runtime integration remains unverified. Passing build/tests do not establish Host loading, Client mounting, actual workspace permission enforcement, PTY operation, or the interactive approval answerer.
 
 ## DSH schema evidence
 - Client entry: upstream Client Modules documentation states that a browser package declares `dsh.client.platform: "web"` and exports `"./client"`; the bundle is registered as a lazy CJS factory using `window.__ModuleLoader__.load({id, factory})`.
