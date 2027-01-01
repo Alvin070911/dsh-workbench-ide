@@ -114,13 +114,25 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     if(!append)loadedVersion=page.version;
     loadedText=appendPage(loadedText,page);nextOffset=page.offset+page.lines;atEof=page.eof;
     renderFileContent();
-    if(atEof&&loadedVersion&&workspaceRoot){saveCoordinator.load({sessionId,path:workspaceRelativePath(workspaceRoot,path),content:loadedText,version:loadedVersion});}
+    if(atEof&&loadedVersion&&workspaceRoot){
+     const editorInput=editor.querySelector<HTMLTextAreaElement>('.dsh-wb-file-content');
+     try{
+      const capability=unwrapRemote<{enabled:boolean;reason?:string}>(await ctx.remote.workspaceSave.probe(sessionId,controller.signal));
+      if(controller.signal.aborted||token!==generation||selectedFile!==path)return;
+      if(!capability.enabled){saveButton.disabled=true;saveState.textContent=capability.reason??'Safe editing is unavailable for this Session.';if(editorInput)editorInput.readOnly=true;return;}
+      saveCoordinator.load({sessionId,path:workspaceRelativePath(workspaceRoot,path),content:loadedText,version:loadedVersion});
+      if(editorInput)editorInput.readOnly=false;
+     }catch(capabilityError){
+      if(controller.signal.aborted||token!==generation)return;
+      saveButton.disabled=true;saveState.textContent='Safe editing unavailable: '+(capabilityError instanceof Error?capabilityError.message:String(capabilityError));if(editorInput)editorInput.readOnly=true;
+     }
+    }
    }catch(error){if(controller.signal.aborted||token!==generation)return;pre.value=(append?loadedText+'\n\n':'')+'Read failed: '+(error instanceof Error?error.message:String(error));}
    finally{requests.delete(controller);if(readController===controller)readController=undefined;}
   };
   const renderFileContent=()=>{
    editor.replaceChildren();
-   const pre=document.createElement('textarea');pre.className='dsh-wb-file-content';pre.setAttribute('aria-label','File editor');pre.spellcheck=false;pre.value=loadedText;pre.readOnly=!(atEof&&!!loadedVersion);pre.addEventListener('input',()=>saveCoordinator.edit(pre.value));editor.append(pre);
+   const pre=document.createElement('textarea');pre.className='dsh-wb-file-content';pre.setAttribute('aria-label','File editor');pre.spellcheck=false;pre.value=loadedText;pre.readOnly=true;pre.addEventListener('input',()=>saveCoordinator.edit(pre.value));editor.append(pre);
    if(!atEof&&selectedFile){const more=document.createElement('button');more.type='button';more.textContent='Load next 200 lines';more.addEventListener('click',()=>void openFile(selectedFile!,true));editor.append(more);}
   };
   const renderTree=()=>{
