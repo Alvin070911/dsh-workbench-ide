@@ -6,7 +6,7 @@ export interface EditorAdapter {
   setEditable(editable: boolean): void;
   setLineWrapping(enabled: boolean): void;
   focus(): void;
-  selectLine(line: number): void;
+  selectLine(line: number): void;\n  getCursorPosition(): { line: number; character: number };
   undo(): void;
   redo(): void;
   destroy(): void;
@@ -83,7 +83,7 @@ export async function createEditor(
     setEditable: enabled => view.dispatch({ effects: editableSlot.reconfigure(EditorView.editable.of(enabled)) }),
     setLineWrapping: enabled => container.classList.toggle('dsh-wb-code-editor-wrap', enabled),
     focus: () => view.focus(),
-    selectLine: line => { const number=Math.max(1,Math.min(view.state.doc.lines,Math.floor(line)));const position=view.state.doc.line(number).from;view.dispatch({selection:{anchor:position},scrollIntoView:true}); },
+    getCursorPosition: () => { const head=view.state.selection.main.head;const line=view.state.doc.lineAt(head);return {line:line.number-1,character:head-line.from}; },\n    selectLine: line => { const number=Math.max(1,Math.min(view.state.doc.lines,Math.floor(line)));const position=view.state.doc.line(number).from;view.dispatch({selection:{anchor:position},scrollIntoView:true}); },
     undo: () => { void undo(view); },
     redo: () => { void redo(view); },
     destroy: () => view.destroy(),
