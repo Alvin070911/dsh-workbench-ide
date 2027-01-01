@@ -133,17 +133,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const renderProblems=()=>{
    problemsPanel.replaceChildren();
    const problems:Array<{message:string;line?:number;severity:'error'|'warning'|'info'}>=[];
-   if(selectedFile&&/\.jsonc?$/iu.test(selectedFile)){
-    const source=editorAdapter?.getValue()??loadedText;
-    try{JSON.parse(source);}
-    catch(error){
-     const message=error instanceof Error?error.message:String(error);
-     const position=/position\s+(\d+)/iu.exec(message);
-     const offset=position?Number(position[1]):0;
-     const before=source.slice(0,offset);
-     const line=before.split(/\r?\n/u).length;
-     problems.push({message,line,severity:'error'});
-    }
+   if(selectedFile&&editorAdapter){
+    for(const diagnostic of editorAdapter.getSyntaxDiagnostics().slice(0,200))problems.push({message:diagnostic.message,line:diagnostic.line,severity:'error'});
    }
    const save=activeCoordinator()?.state;
    if(save?.status==='conflict')problems.push({message:'File changed on disk; reload before saving.',severity:'warning'});
@@ -332,7 +323,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(diffVisible){renderDiff();return;}
    const host=document.createElement('div');host.className='dsh-wb-code-editor';host.style.fontSize=fontSize+'px';editor.append(host);
    try{
-    const mounted=await createEditor(host,value,next=>{if(key){coordinators.get(key)?.edit(next);}},path,false);
+    const mounted=await createEditor(host,value,next=>{if(key){coordinators.get(key)?.edit(next);}if(!problemsPanel.hidden)renderProblems();},path,false);
     if(ticket!==editorGeneration||path!==selectedFile||!host.isConnected){mounted.destroy();return;}
     editorAdapter=mounted;mounted.setEditable(canEdit&&atEof);mounted.setLineWrapping(lineWrap);
    }catch(error){
