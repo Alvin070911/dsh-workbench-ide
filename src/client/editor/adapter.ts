@@ -1,19 +1,6 @@
-import type { EditorView as EditorViewType } from '@codemirror/view';
+import type { Extension } from '@codemirror/state';
 
 export interface EditorAdapter {
-  mount(container: HTMLElement, value: string, onChange: (value: string) => void): {
-    getValue(): string;
-    setValue(value: string): void;
-    setEditable(editable: boolean): void;
-    setLineWrapping(enabled: boolean): void;
-    focus(): void;
-    undo(): void;
-    redo(): void;
-    destroy(): void;
-  };
-}
-
-export interface MountedEditor {
   getValue(): string;
   setValue(value: string): void;
   setEditable(editable: boolean): void;
@@ -24,7 +11,7 @@ export interface MountedEditor {
   destroy(): void;
 }
 
-async function languageExtension(path: string): Promise<unknown | undefined> {
+async function languageExtension(path: string): Promise<Extension | undefined> {
   const extension = path.split('.').pop()?.toLowerCase();
   try {
     switch (extension) {
@@ -66,7 +53,7 @@ export async function createEditor(
   onChange: (value: string) => void,
   path = '',
   editable = false,
-): Promise<MountedEditor> {
+): Promise<EditorAdapter> {
   const [{ EditorView, basicSetup }, { EditorState, Compartment }, { undo, redo }] = await Promise.all([
     import('codemirror'),
     import('@codemirror/state'),
@@ -76,7 +63,7 @@ export async function createEditor(
   const language = await languageExtension(path);
   const editableSlot = new Compartment();
   const wrappingSlot = new Compartment();
-  const extensions = [
+  const extensions: Extension[] = [
     basicSetup,
     editableSlot.of(EditorView.editable.of(editable)),
     wrappingSlot.of([]),
@@ -84,11 +71,11 @@ export async function createEditor(
       if (update.docChanged) onChange(update.state.doc.toString());
     }),
   ];
-  if (language) extensions.push(language as typeof extensions[number]);
+  if (language) extensions.push(language);
   const view = new EditorView({
     state: EditorState.create({ doc: value, extensions }),
     parent: container,
-  }) as EditorViewType;
+  });
 
   return {
     getValue: () => view.state.doc.toString(),
