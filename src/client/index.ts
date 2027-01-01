@@ -1,11 +1,11 @@
 import{PLUGIN_ID,PROTOCOL_VERSION,RPC_CHANNEL}from'../shared/protocol.js';
 import{LayoutStateMachine}from'./state/layout.js';
-import{createEditor}from'./editor/adapter.js';
 import{ApprovalQueue}from'./approval.js';
+import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
 import workbenchCss from'./styles/workbench.css';
 
 export const name=PLUGIN_ID;
-export const inject=['remote','sessions','slots'];
+export const inject=['remote','sessions','slots','remote:workspaceFiles'];
 
 export function apply(ctx:any):void{
  const state=new LayoutStateMachine();
@@ -24,8 +24,7 @@ export function apply(ctx:any):void{
    const title=document.createElement('strong');title.textContent=item.toolName||'Tool action';card.append(title);
    const session=document.createElement('small');session.textContent='Session: '+item.sessionId;card.append(session);
    if(item.callId){const call=document.createElement('small');call.textContent='Call: '+item.callId;card.append(call);}
-   const reason=item.reason;
-   if(reason){const detail=document.createElement('p');detail.textContent=reason;card.append(detail);}
+   if(item.reason){const detail=document.createElement('p');detail.textContent=item.reason;card.append(detail);}
    const actions=document.createElement('div');actions.className='dsh-wb-approval-actions';
    const allow=document.createElement('button');allow.type='button';allow.textContent='Allow once';allow.addEventListener('click',()=>queue.decide(item.id,'allowed-once'));
    const reject=document.createElement('button');reject.type='button';reject.textContent='Reject';reject.addEventListener('click',()=>queue.decide(item.id,'rejected'));
@@ -33,23 +32,122 @@ export function apply(ctx:any):void{
   }
  };
  if(typeof document!=='undefined')ensureApprovalPanel();
- const remote=ctx.remote;
- const stopApproval=remote?.$on?.('approval/request',function(this:unknown,request:any,next:()=>Promise<'allowed-once'|'rejected'|'cancelled'>){
+ const stopApproval=ctx.remote?.$on?.('approval/request',function(this:unknown,request:any,next:()=>Promise<'allowed-once'|'rejected'|'cancelled'>){
   const sessionId=ctx.sessions?.scopeOf?.(this);
-  // Do not claim requests outside a session owned by this Client scope.
   if(typeof sessionId!=='string')return next();
   return queue.ask(request,sessionId);
  });
  ctx.effect?.(()=>{queue.dispose();if(typeof stopApproval==='function')stopApproval();approvalPanel?.remove();approvalPanel=undefined;});
+
  const mount=(root:HTMLElement)=>{
   if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}
-  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside>Explorer</aside><main><div class="dsh-wb-tabs">Welcome</div><div class="dsh-wb-editor">Select a file from the workspace.</div></main><aside>Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
+  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select></div><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs">Welcome</div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><span class="dsh-wb-save-state">Read-only · Save unavailable</span></div><div class="dsh-wb-editor"><pre class="dsh-wb-file-content">Select a file from the workspace.</pre></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
   ensureApprovalPanel(root);renderApprovals();
   root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(b=>b.addEventListener('click',()=>{const mode=b.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:240,chatWidth:320,bottomHeight:180,openTabs:[],activeFile:null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;}));
   const status=root.querySelector<HTMLElement>('.dsh-wb-status');
   const request={pluginId:PLUGIN_ID,protocolVersion:PROTOCOL_VERSION,clientBuild:'0.1.0-alpha.1'};
   fetch(RPC_CHANNEL,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(request)}).then(async response=>{if(!response.ok)throw new Error('handshake HTTP '+response.status);return response.json();}).then((r:any)=>{if(status)status.textContent=r?.compatible?'Connected':'Protocol mismatch — native view available';}).catch(()=>{if(status)status.textContent='Host unavailable — read-only fallback';});
-  const editor=root.querySelector<HTMLElement>('.dsh-wb-editor');if(editor)void createEditor(editor,editor.textContent??'',()=>{}).catch(()=>{if(editor)editor.contentEditable='false';});
+
+  const sessionSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-explorer-head select')!;
+  const tree=root.querySelector<HTMLElement>('.dsh-wb-tree')!;
+  const treeStatus=root.querySelector<HTMLElement>('.dsh-wb-tree-status')!;
+  const filePath=root.querySelector<HTMLElement>('.dsh-wb-file-path')!;
+  const editor=root.querySelector<HTMLElement>('.dsh-wb-editor')!;
+  let activeSessionId:string|undefined;
+  let workspaceRoot:string|undefined;
+  let selectedFile:string|undefined;
+  let loadedText='';
+  let nextOffset=1;
+  let atEof=true;
+  let generation=0;
+  const expanded=new Set<string>();
+  const listings=new Map<string,{loading:boolean;value?:WorkspaceListing;error?:string}>();
+  const requests=new Set<AbortController>();
+  let readController:AbortController|undefined;
+  const abortRequests=()=>{for(const controller of requests)controller.abort();requests.clear();readController?.abort();readController=undefined;};
+  const track=()=>{const controller=new AbortController();requests.add(controller);return controller;};
+  const showError=(message:string)=>{treeStatus.textContent=message;};
+  const loadDirectory=async(path:string,sessionId:string,token:number)=>{
+   const current=listings.get(path);if(current?.loading||current?.value)return;
+   listings.set(path,{loading:true});renderTree();
+   const controller=track();
+   try{
+    const value=unwrapRemote<WorkspaceListing>(await ctx.remote.workspaceFiles.list(sessionId,{path},controller.signal));
+    if(controller.signal.aborted||token!==generation)return;
+    listings.set(path,{loading:false,value});renderTree();
+   }catch(error){if(controller.signal.aborted||token!==generation)return;listings.set(path,{loading:false,error:error instanceof Error?error.message:String(error)});renderTree();}
+   finally{requests.delete(controller);}
+  };
+  const openFile=async(path:string,append=false)=>{
+   if(!activeSessionId)return;
+   readController?.abort();
+   const controller=track();readController=controller;
+   const sessionId=activeSessionId;const token=generation;
+   if(!append){selectedFile=path;loadedText='';nextOffset=1;atEof=false;filePath.textContent=path;}
+   const pre=editor.querySelector<HTMLElement>('.dsh-wb-file-content')!;
+   pre.textContent=append?loadedText:'Loading file…';
+   try{
+    const page=unwrapRemote<WorkspacePage>(await ctx.remote.workspaceFiles.read(sessionId,{path},{offset:nextOffset,limit:200},controller.signal));
+    if(controller.signal.aborted||token!==generation||selectedFile!==path)return;
+    loadedText=appendPage(loadedText,page);nextOffset=page.offset+page.lines;atEof=page.eof;
+    renderFileContent();
+   }catch(error){if(controller.signal.aborted||token!==generation)return;pre.textContent=(append?loadedText+'\n\n':'')+'Read failed: '+(error instanceof Error?error.message:String(error));}
+   finally{requests.delete(controller);if(readController===controller)readController=undefined;}
+  };
+  const renderFileContent=()=>{
+   editor.replaceChildren();
+   const pre=document.createElement('pre');pre.className='dsh-wb-file-content';pre.textContent=loadedText;editor.append(pre);
+   if(!atEof&&selectedFile){const more=document.createElement('button');more.type='button';more.textContent='Load next 200 lines';more.addEventListener('click',()=>void openFile(selectedFile!,true));editor.append(more);}
+  };
+  const renderTree=()=>{
+   tree.replaceChildren();
+   if(!workspaceRoot)return;
+   const draw=(path:string,depth:number)=>{
+    const state=listings.get(path);
+    if(!state){return;}
+    if(state.loading){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Loading…';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
+    if(state.error){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Unable to list: '+state.error;line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
+    const entries=sortWorkspaceEntries(state.value?.entries??[]);
+    if(entries.length===0){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Empty directory';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
+    for(const entry of entries){
+     const child=childPath(path,entry.name);
+     if(entry.type==='other'){const line=document.createElement('span');line.className='dsh-wb-tree-other';line.textContent=entry.name+' (unsupported)';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);continue;}
+     const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry';button.style.paddingLeft=(depth*14+8)+'px';
+     if(entry.type==='directory'){
+      const isOpen=expanded.has(child);button.setAttribute('aria-expanded',String(isOpen));button.textContent=(isOpen?'▾ ':'▸ ')+entry.name;
+      button.addEventListener('click',()=>{if(isOpen)expanded.delete(child);else{expanded.add(child);void loadDirectory(child,activeSessionId!,generation);}renderTree();});
+     }else{button.textContent='▧ '+entry.name;button.addEventListener('click',()=>void openFile(child));}
+     tree.append(button);
+     if(entry.type==='directory'&&expanded.has(child))draw(child,depth+1);
+    }
+    if(state.value?.truncated){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Directory listing truncated by Host limit.';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
+   };
+   draw(workspaceRoot,0);
+  };
+  const activateSession=(id:string|undefined)=>{
+   generation++;abortRequests();activeSessionId=id;selectedFile=undefined;loadedText='';expanded.clear();listings.clear();tree.replaceChildren();filePath.textContent='Select a file';
+   const row=id?ctx.sessions.list.getSnapshot().byId[id]:undefined;
+   workspaceRoot=typeof row?.cwd==='string'&&row.cwd.length?row.cwd:undefined;
+   if(!id){showError('No sessions available.');return;}
+   if(!workspaceRoot){showError('This session has no working directory.');return;}
+   showError(workspaceRoot);void loadDirectory(workspaceRoot,id,generation);
+   editor.innerHTML='<pre class="dsh-wb-file-content">Select a file from the workspace.</pre>';
+  };
+  const renderSessions=()=>{
+   const snapshot=ctx.sessions.list.getSnapshot();
+   const previous=activeSessionId;
+   sessionSelect.replaceChildren();
+   for(const id of snapshot.ids){const row=snapshot.byId[id];if(!row)continue;const option=document.createElement('option');option.value=id;option.textContent=row.displayTitle||id;sessionSelect.append(option);}
+   const next=previous&&snapshot.byId[previous]?previous:snapshot.ids[0];
+   sessionSelect.value=next??'';
+   if(next!==activeSessionId)activateSession(next);
+   if(!next){activeSessionId=undefined;workspaceRoot=undefined;showError(snapshot.phase==='loading'?'Loading sessions…':'No sessions available.');}
+  };
+  sessionSelect.addEventListener('change',()=>activateSession(sessionSelect.value||undefined));
+  renderSessions();
+  const stopSessions=ctx.sessions.list.subscribe(renderSessions);
+  ctx.effect?.(()=>()=>{stopSessions();abortRequests();});
+  const editorStatus=root.querySelector<HTMLElement>('.dsh-wb-save-state');if(editorStatus)editorStatus.title='The official DSH workspaceFiles Remote is read-only; no guarded file-write Remote is currently available.';
  };
  const slots=ctx.slots;
  if(slots?.register){const dispose=slots.register('workbench.main',mount);if(typeof dispose==='function')ctx.effect?.(()=>{dispose();});}
