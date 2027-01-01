@@ -62,7 +62,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const sessionSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-explorer-head select')!;
   const themeSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-theme')!;
   const localeSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-locale')!;
-  const workspaceSearchButton=root.querySelector<HTMLButtonElement>('.dsh-wb-workspace-search')!;\n  const workspaceSearchMode=root.querySelector<HTMLSelectElement>('.dsh-wb-search-mode')!;
+  const workspaceSearchButton=root.querySelector<HTMLButtonElement>('.dsh-wb-workspace-search')!;
+  const workspaceSearchMode=root.querySelector<HTMLSelectElement>('.dsh-wb-search-mode')!;
   const explorerWidthSelect=root.querySelector<HTMLInputElement>('.dsh-wb-explorer-width')!;
   const chatWidthSelect=root.querySelector<HTMLInputElement>('.dsh-wb-chat-width')!;
   const refreshButton=root.querySelector<HTMLButtonElement>('.dsh-wb-refresh')!;
