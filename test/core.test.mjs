@@ -84,7 +84,7 @@ test('loading another session aborts an in-flight save without changing the new 
 });
 
 
-import { saveWorkspaceFile, probeWorkspaceSave, GuardedSaveError } from '../dist/host/save.js';
+import { saveWorkspaceFile, renameWorkspaceFile, deleteWorkspaceFile, probeWorkspaceSave, GuardedSaveError } from '../dist/host/save.js';
 
 function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write', root = '/workspace', files = new Map(), failWrite, failPolicy } = {}) {
   const writes = [];
@@ -107,6 +107,25 @@ function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write'
       const version = 'v' + (writes.length + 1);
       files.set(target.displayPath, { type: 'file', version });
       return { version };
+    },
+    async deleteFile(target, expected, signal) {
+      if (signal?.aborted) throw signal.reason;
+      const current = files.get(target.displayPath);
+      if (!current || current.version !== expected?.version) throw Object.assign(new Error('stale'), { code: 'FS_STALE_VERSION' });
+      files.delete(target.displayPath);
+      return { before: null };
+    },
+    async moveFile(source, destination, options, signal) {
+      if (signal?.aborted) throw signal.reason;
+      const current = files.get(source.displayPath);
+      if (!current || current.version !== options.expectedSource?.version) throw Object.assign(new Error('stale source'), { code: 'FS_STALE_VERSION' });
+      if (files.has(destination.displayPath) || options.expectedDestination?.kind !== 'createIfAbsent') {
+        throw Object.assign(new Error('destination exists or has no create guard'), { code: 'FS_NOT_OBSERVED' });
+      }
+      const version = 'moved-' + (writes.length + 1);
+      files.set(destination.displayPath, { type: 'file', version });
+      files.delete(source.displayPath);
+      return { sourceBefore: null, destination: { operation: 'create', version }, sourceDeleted: true };
     },
   };
   const ctx = {
@@ -429,5 +448,74 @@ test('guarded save honors cancellation after filesystem inspection but before wr
     saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content: 'x', expectedVersion: null }, controller.signal),
   );
   assert.equal(writes.length, 0);
+});
+
+test('guarded rename uses source version and destination create-only guard', async () => {
+  const files = new Map([['/workspace/old.txt', { type: 'file', version: 'v1' }]]);
+  const { ctx } = saveContext({ files });
+  const result = await renameWorkspaceFile(ctx, { id: 'session-1' }, {
+    workspaceRoot: '/workspace', path: 'old.txt', destinationPath: 'new.txt', expectedVersion: 'v1',
+  });
+  assert.deepEqual(result, { version: 'moved-1', sourceDeleted: true });
+  assert.equal(files.has('/workspace/old.txt'), false);
+  assert.equal(files.get('/workspace/new.txt').version, 'moved-1');
+  await assert.rejects(
+    renameWorkspaceFile(ctx, { id: 'session-1' }, {
+      workspaceRoot: '/workspace', path: 'new.txt', destinationPath: 'older.txt', expectedVersion: 'v1',
+    }),
+    error => error.code === 'FS_STALE_VERSION',
+  );
+});
+
+test('guarded rename rejects traversal, symlink parents and existing destinations', async () => {
+  const linked = saveContext({ files: new Map([
+    ['/workspace/link', { type: 'symlink' }],
+    ['/workspace/a.txt', { type: 'file', version: 'v1' }],
+  ]) });
+  await assert.rejects(
+    renameWorkspaceFile(linked.ctx, { id: 'session-1' }, {
+      workspaceRoot: '/workspace', path: 'a.txt', destinationPath: 'link/new.txt', expectedVersion: 'v1',
+    }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  );
+
+  const existing = saveContext({ files: new Map([
+    ['/workspace/a.txt', { type: 'file', version: 'v1' }],
+    ['/workspace/b.txt', { type: 'file', version: 'v2' }],
+  ]) });
+  await assert.rejects(
+    renameWorkspaceFile(existing.ctx, { id: 'session-1' }, {
+      workspaceRoot: '/workspace', path: 'a.txt', destinationPath: 'b.txt', expectedVersion: 'v1',
+    }),
+    error => error.code === 'FS_STALE_VERSION',
+  );
+  await assert.rejects(
+    renameWorkspaceFile(existing.ctx, { id: 'session-1' }, {
+      workspaceRoot: '/workspace', path: 'a.txt', destinationPath: '../outside.txt', expectedVersion: 'v1',
+    }),
+    error => error.code === 'FS_INVALID_PATH',
+  );
+});
+
+test('guarded delete requires the observed version and rechecks the Session policy', async () => {
+  const files = new Map([['/workspace/a.txt', { type: 'file', version: 'v1' }]]);
+  const { ctx } = saveContext({ files });
+  await assert.rejects(
+    deleteWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', expectedVersion: 'stale' }),
+    error => error.code === 'FS_STALE_VERSION',
+  );
+  assert.equal(files.has('/workspace/a.txt'), true);
+
+  const result = await deleteWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', expectedVersion: 'v1' });
+  assert.deepEqual(result, { deleted: true });
+  assert.equal(files.has('/workspace/a.txt'), false);
+});
+
+test('guarded delete does not follow a symbolic link', async () => {
+  const { ctx } = saveContext({ files: new Map([['/workspace/link', { type: 'symlink', version: 'v1' }]]) });
+  await assert.rejects(
+    deleteWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'link', expectedVersion: 'v1' }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  );
 });
 
