@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-const allowed=['dist/host/','dist/client/','dist/shared/','cordis.patch.yml','README.md','LICENSE'];
+const allowed=['package.json','dist/host/','dist/client/','dist/shared/','cordis.patch.yml','README.md','LICENSE'];
 const files=JSON.parse(execFileSync('npm',['pack','--dry-run','--json'],{encoding:'utf8'}))[0].files.map(f=>f.path);
 const bad=files.filter(p=>!allowed.some(a=>a.endsWith('/')?p.startsWith(a):p===a));
 const missing=allowed.filter(a=>!files.some(p=>a.endsWith('/')?p.startsWith(a):p===a));
