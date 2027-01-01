@@ -69,7 +69,8 @@ export async function apply(ctx:any):Promise<void>{
   let workspaceRoot:string|undefined;
   let selectedFile:string|undefined;
   let loadedText='';
-  let nextOffset=1;
+  let loadedVersion:string|undefined;
+  let nextOffset=0;
   let atEof=true;
   let generation=0;
   const expanded=new Set<string>();
@@ -90,19 +91,27 @@ export async function apply(ctx:any):Promise<void>{
    }catch(error){if(controller.signal.aborted||token!==generation)return;listings.set(path,{loading:false,error:error instanceof Error?error.message:String(error)});renderTree();}
    finally{requests.delete(controller);}
   };
+  const hasUnsaved=()=>['dirty','saving','conflict','error'].includes(saveCoordinator.state.status);
+  const mayLeaveFile=()=>!hasUnsaved()||window.confirm('Discard the unsaved changes in the current file?');
   const openFile=async(path:string,append=false)=>{
    if(!activeSessionId)return;
+   if(!append&&path!==selectedFile&&!mayLeaveFile())return;
+   if(!append){saveButton.disabled=true;saveState.textContent='Loading file…';loadedVersion=undefined;}
    readController?.abort();
    const controller=track();readController=controller;
    const sessionId=activeSessionId;const token=generation;
-   if(!append){selectedFile=path;loadedText='';nextOffset=1;atEof=false;filePath.textContent=path;}
-   const pre=editor.querySelector<HTMLElement>('.dsh-wb-file-content')!;
-   pre.textContent=append?loadedText:'Loading file…';
+   if(!append){selectedFile=path;loadedText='';nextOffset=0;atEof=false;filePath.textContent=path;}
+   const pre=editor.querySelector<HTMLTextAreaElement>('.dsh-wb-file-content')!;
+   pre.value=append?loadedText:'Loading file…';pre.readOnly=true;
    try{
     const page=unwrapRemote<WorkspacePage>(await ctx.remote.workspaceFiles.read(sessionId,{path},{offset:nextOffset,limit:200},controller.signal));
     if(controller.signal.aborted||token!==generation||selectedFile!==path)return;
+    if(typeof page.version!=='string'||!page.version){atEof=true;saveState.textContent='File version unavailable · editing disabled';saveButton.disabled=true;pre.value='This DSH file provider did not return a version token. The file remains read-only.';return;}
+    if(append&&loadedVersion!==page.version){atEof=true;loadedVersion=undefined;saveState.textContent='File changed while loading · reopen to edit';saveButton.disabled=true;pre.value='The file changed while it was being read. Reopen it before editing.';return;}
+    if(!append)loadedVersion=page.version;
     loadedText=appendPage(loadedText,page);nextOffset=page.offset+page.lines;atEof=page.eof;
     renderFileContent();
+    if(atEof&&loadedVersion&&workspaceRoot){saveCoordinator.load({sessionId,path:workspaceRelativePath(workspaceRoot,path),content:loadedText,version:loadedVersion});}
    }catch(error){if(controller.signal.aborted||token!==generation)return;pre.textContent=(append?loadedText+'\n\n':'')+'Read failed: '+(error instanceof Error?error.message:String(error));}
    finally{requests.delete(controller);if(readController===controller)readController=undefined;}
   };
