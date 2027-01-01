@@ -235,7 +235,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const updateRestoreDraftButton=()=>{const draft=activeKey?staleDrafts.get(activeKey):undefined;restoreDraftButton.hidden=!draft;restoreDraftButton.disabled=!draft;};
   const updateSaveState=(value:SaveState)=>{
    saveButton.disabled=value.status!=='dirty'&&value.status!=='error';
-   saveState.textContent=value.status==='empty'?translate(currentLocale,'openFileToEdit'):value.status==='clean'?(currentLocale==='zh-CN'?'已保存':'Saved'):value.status==='dirty'?(currentLocale==='zh-CN'?'有未保存的更改':'Unsaved changes'):value.status==='saving'?(currentLocale==='zh-CN'?'正在保存…':'Saving…'):value.status==='conflict'?(currentLocale==='zh-CN'?'版本冲突 · 保存前请重新加载':'Conflict · reload before saving'):(currentLocale==='zh-CN'?'保存失败：':'Save failed: ')+value.message;
+   saveState.textContent=value.status==='empty'?translate(currentLocale,'openFileToEdit'):value.status==='clean'?translate(currentLocale,'saved'):value.status==='dirty'?translate(currentLocale,'unsavedChanges'):value.status==='saving'?translate(currentLocale,'saving'):value.status==='conflict'?translate(currentLocale,'saveConflict'):translate(currentLocale,'saveFailed')+value.message;
    if(value.status!=='empty')saveState.title=value.status==='conflict'?value.message:'Guarded save uses the Host Session policy and filesystem version.';
   };
   const makeCoordinator=(key:string)=>{
@@ -364,9 +364,9 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   const renderGit=()=>{
    if(!gitSnapshot)return;
-   gitBranch.textContent=gitSnapshot.isRepository?'Branch: '+(gitSnapshot.branch||'(detached HEAD)'):'Not a Git repository';
-   gitOutput.textContent=!gitSnapshot.isRepository?'The Session working directory is not inside a Git repository.':gitView==='status'?gitSnapshot.status||'Working tree clean':gitView==='diff'?gitSnapshot.diff||'No unstaged changes.':gitSnapshot.stagedDiff||'No staged changes.';
-   if(gitSnapshot.truncated)gitOutput.textContent+='\n\n[Output truncated by the configured safety limit.]';
+   gitBranch.textContent=gitSnapshot.isRepository?translate(currentLocale,'branchLabel')+(gitSnapshot.branch||translate(currentLocale,'detachedHead')):translate(currentLocale,'notRepository');
+   gitOutput.textContent=!gitSnapshot.isRepository?'The Session working directory is not inside a Git repository.':gitView==='status'?gitSnapshot.status||translate(currentLocale,'workingTreeClean'):gitView==='diff'?gitSnapshot.diff||translate(currentLocale,'noUnstaged'):gitSnapshot.stagedDiff||translate(currentLocale,'noStaged');
+   if(gitSnapshot.truncated)gitOutput.textContent+='\n\n['+translate(currentLocale,'outputTruncated')+']';
   };
   const refreshGit=async()=>{
    if(!activeSessionId){gitOutput.textContent=translate(currentLocale,'selectSession');return;}
@@ -477,10 +477,10 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     const page=unwrapRemote<WorkspacePage>(await ctx.remote.workspaceFiles.read(sessionId,{path},{offset:nextOffset,limit:200},controller.signal));
     if(controller.signal.aborted||token!==readGeneration||selectedFile!==path||activeKey!==key)return;
     if(typeof page.version!=='string'||!page.version){
-     atEof=true;canEdit=false;saveState.textContent='File version unavailable · editing disabled';saveButton.disabled=true;loadedText='This DSH file provider did not return a version token. The file remains read-only.';void renderEditor();return;
+     atEof=true;canEdit=false;saveState.textContent=translate(currentLocale,'fileVersionUnavailable');saveButton.disabled=true;loadedText='This DSH file provider did not return a version token. The file remains read-only.';void renderEditor();return;
     }
     if(append&&loadedVersion!==page.version){
-     atEof=true;loadedVersion=undefined;canEdit=false;saveState.textContent='File changed while loading · reopen it';saveButton.disabled=true;loadedText='The file changed while it was being read. Reopen it before editing.';void renderEditor();return;
+     atEof=true;loadedVersion=undefined;canEdit=false;saveState.textContent=translate(currentLocale,'fileChanged');saveButton.disabled=true;loadedText='The file changed while it was being read. Reopen it before editing.';void renderEditor();return;
     }
     if(!append)loadedVersion=page.version;
     loadedText=appendPage(loadedText,page);nextOffset=page.offset+page.lines;atEof=page.eof;
@@ -497,7 +497,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
       const draftId=localDraftKey(sessionId,capability.workspaceRoot,relativePath);
       let draft:LocalDraft|undefined;
       if(draftsEnabled){
-       try{draft=await draftStore.get(draftId);}catch(draftError){saveState.textContent='Local draft storage unavailable: '+(draftError instanceof Error?draftError.message:String(draftError));}
+       try{draft=await draftStore.get(draftId);}catch(draftError){saveState.textContent=translate(currentLocale,'draftStorageUnavailable')+(draftError instanceof Error?draftError.message:String(draftError));}
       }
       if(draft)hydratingDraftKeys.add(key);
       coordinator.load({sessionId,workspaceRoot:capability.workspaceRoot,path:relativePath,content:loadedText,version:loadedVersion});
@@ -521,7 +521,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   const activateSession=(id:string|undefined)=>{
    if(id!==activeSessionId&&activeSessionId&&workspaceRoot)saveWorkspacePreferences();
-   if(id!==activeSessionId&&hasUnsaved()&&!window.confirm('Discard unsaved changes in all open files from this Session?')){sessionSelect.value=activeSessionId??'';return;}
+   if(id!==activeSessionId&&hasUnsaved()&&!window.confirm(translate(currentLocale,'discardSessionChanges'))){sessionSelect.value=activeSessionId??'';return;}
    if(id!==activeSessionId){
     stopTerminalView();terminalScreen.textContent='';
     for(const coordinator of coordinators.values())coordinator.dispose();
@@ -570,12 +570,12 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     await unwrapRemote(ctx.remote.workspaceSave.save(activeSessionId,{workspaceRoot,path:relative,content:'',expectedVersion:null},undefined));
     refreshWorkspace();
     await openFile(absolute);
-   }catch(error){saveState.textContent='Create failed: '+(error instanceof Error?error.message:String(error));}
+   }catch(error){saveState.textContent=translate(currentLocale,'createFailed')+(error instanceof Error?error.message:String(error));}
   };
   const renameFile=async()=>{
    if(!activeSessionId||!workspaceRoot||!selectedFile||!loadedVersion)return;
    const coordinator=activeCoordinator();
-   if(!coordinator||coordinator.state.status!=='clean'){saveState.textContent='Save the active file before renaming it.';return;}
+   if(!coordinator||coordinator.state.status!=='clean'){saveState.textContent=translate(currentLocale,'saveBeforeRename');return;}
    const oldRelative=workspaceRelativePath(workspaceRoot,selectedFile);
    const parts=oldRelative.split('/');
    const proposed=parts.slice(0,-1).concat('renamed-'+parts[parts.length-1]).filter(Boolean).join('/');
@@ -587,7 +587,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     const result=unwrapRemote<{version:string;sourceDeleted:boolean;partialReason?:string}>(await ctx.remote.workspaceSave.rename(activeSessionId,{workspaceRoot,path:oldRelative,destinationPath:destinationRelative,expectedVersion:loadedVersion},undefined));
     refreshWorkspace();
     if(!result.sourceDeleted){
-     saveState.textContent='Destination created, but the original file remains: '+(result.partialReason??'source cleanup failed');
+     saveState.textContent=translate(currentLocale,'destinationPartial')+(result.partialReason??'source cleanup failed');
      await openFile(destination);
      return;
     }
@@ -596,21 +596,21 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     activeKey=undefined;selectedFile=undefined;
     renderTabs();
     await openFile(destination);
-   }catch(error){saveState.textContent='Rename failed: '+(error instanceof Error?error.message:String(error));}
+   }catch(error){saveState.textContent=translate(currentLocale,'renameFailed')+(error instanceof Error?error.message:String(error));}
   };
   const deleteFile=async()=>{
    if(!activeSessionId||!workspaceRoot||!selectedFile||!loadedVersion)return;
    const coordinator=activeCoordinator();
-   if(!coordinator||coordinator.state.status!=='clean'){saveState.textContent='Save or discard the active file before deleting it.';return;}
-   if(!window.confirm('Delete '+selectedFile+'? This cannot be undone.'))return;
+   if(!coordinator||coordinator.state.status!=='clean'){saveState.textContent=translate(currentLocale,'saveBeforeDelete');return;}
+   if(!window.confirm(translate(currentLocale,'deleteConfirm')+' '+selectedFile+'? '+(currentLocale==='zh-CN'?'此操作无法撤销。':'This cannot be undone.')))return;
    try{
     const relative=workspaceRelativePath(workspaceRoot,selectedFile);
     unwrapRemote(await ctx.remote.workspaceSave.delete(activeSessionId,{workspaceRoot,path:relative,expectedVersion:loadedVersion},undefined));
     const removedPath=selectedFile;
     closeTab(removedPath);
     refreshWorkspace();
-    saveState.textContent='File deleted.';
-   }catch(error){saveState.textContent='Delete failed: '+(error instanceof Error?error.message:String(error));}
+    saveState.textContent=translate(currentLocale,'fileDeleted');
+   }catch(error){saveState.textContent=translate(currentLocale,'deleteFailed')+(error instanceof Error?error.message:String(error));}
   };
   saveButton.addEventListener('click',()=>void activeCoordinator()?.save());
   root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void activeCoordinator()?.save();}});
@@ -623,7 +623,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
      const value=coordinator.state;
      if(value.status==='dirty'||value.status==='saving'||value.status==='conflict'||value.status==='error'){
       const doc=value.document;
-      void draftStore.put({key:localDraftKey(doc.sessionId,doc.workspaceRoot,doc.path),sessionId:doc.sessionId,workspaceRoot:doc.workspaceRoot,path:doc.path,content:doc.content,version:doc.version,updatedAt:Date.now()}).catch(error=>{saveState.textContent='Local draft backup failed: '+(error instanceof Error?error.message:String(error));});
+      void draftStore.put({key:localDraftKey(doc.sessionId,doc.workspaceRoot,doc.path),sessionId:doc.sessionId,workspaceRoot:doc.workspaceRoot,path:doc.path,content:doc.content,version:doc.version,updatedAt:Date.now()}).catch(error=>{saveState.textContent=translate(currentLocale,'draftBackupFailed')+(error instanceof Error?error.message:String(error));});
      }
     }
    }
