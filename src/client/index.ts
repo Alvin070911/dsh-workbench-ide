@@ -65,7 +65,11 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const workspaceSearchButton=root.querySelector<HTMLButtonElement>('.dsh-wb-workspace-search')!;
   const workspaceSearchMode=root.querySelector<HTMLSelectElement>('.dsh-wb-search-mode')!;
   const explorerWidthSelect=root.querySelector<HTMLInputElement>('.dsh-wb-explorer-width')!;
-  const chatWidthSelect=root.querySelector<HTMLInputElement>('.dsh-wb-chat-width')!;\n  const bottomHeightSelect=root.querySelector<HTMLInputElement>('.dsh-wb-bottom-height')!;\n  const fontSizeSelect=root.querySelector<HTMLInputElement>('.dsh-wb-font-size')!;\n  const lineWrapSelect=root.querySelector<HTMLInputElement>('.dsh-wb-line-wrap')!;\n  const settingsDialog=root.querySelector<HTMLDialogElement>('.dsh-wb-settings-dialog')!;
+  const chatWidthSelect=root.querySelector<HTMLInputElement>('.dsh-wb-chat-width')!;
+  const bottomHeightSelect=root.querySelector<HTMLInputElement>('.dsh-wb-bottom-height')!;
+  const fontSizeSelect=root.querySelector<HTMLInputElement>('.dsh-wb-font-size')!;
+  const lineWrapSelect=root.querySelector<HTMLInputElement>('.dsh-wb-line-wrap')!;
+  const settingsDialog=root.querySelector<HTMLDialogElement>('.dsh-wb-settings-dialog')!;
   const refreshButton=root.querySelector<HTMLButtonElement>('.dsh-wb-refresh')!;
   const treeSearch=root.querySelector<HTMLInputElement>('.dsh-wb-tree-search')!;
   const tree=root.querySelector<HTMLElement>('.dsh-wb-tree')!;
@@ -504,7 +508,10 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   editorAction('font-up').addEventListener('click',()=>{fontSize=Math.min(24,fontSize+1);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';saveWorkspacePreferences();});
   editorAction('diff').addEventListener('click',()=>{diffVisible=!diffVisible;editorAction('diff').setAttribute('aria-pressed',String(diffVisible));if(diffVisible)renderDiff();else void renderEditor();});
   treeSearch.addEventListener('input',renderTree);
-  root.querySelector<HTMLButtonElement>('.dsh-wb-open-settings')!.addEventListener('click',()=>settingsDialog.showModal());\n  bottomHeightSelect.addEventListener('input',()=>{preferences={...preferences,bottomHeight:Number(bottomHeightSelect.value)};applyLayout();saveWorkspacePreferences();});\n  fontSizeSelect.addEventListener('input',()=>{fontSize=Number(fontSizeSelect.value);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';saveWorkspacePreferences();});\n  lineWrapSelect.addEventListener('change',()=>{lineWrap=lineWrapSelect.checked;editorAdapter?.setLineWrapping(lineWrap);editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));saveWorkspacePreferences();});\n  themeSelect.addEventListener('change',()=>{applyTheme();saveWorkspacePreferences();});
+  root.querySelector<HTMLButtonElement>('.dsh-wb-open-settings')!.addEventListener('click',()=>settingsDialog.showModal());
+  bottomHeightSelect.addEventListener('input',()=>{preferences={...preferences,bottomHeight:Number(bottomHeightSelect.value)};applyLayout();saveWorkspacePreferences();});
+  fontSizeSelect.addEventListener('input',()=>{fontSize=Number(fontSizeSelect.value);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';saveWorkspacePreferences();});
+  lineWrapSelect.addEventListener('change',()=>{lineWrap=lineWrapSelect.checked;editorAdapter?.setLineWrapping(lineWrap);editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));saveWorkspacePreferences();});\n  themeSelect.addEventListener('change',()=>{applyTheme();saveWorkspacePreferences();});
   localeSelect.addEventListener('change',()=>{applyLocale();saveWorkspacePreferences();});
   explorerWidthSelect.addEventListener('input',()=>{preferences={...preferences,explorerWidth:Number(explorerWidthSelect.value)};applyLayout();saveWorkspacePreferences();});
   chatWidthSelect.addEventListener('input',()=>{preferences={...preferences,chatWidth:Number(chatWidthSelect.value)};applyLayout();saveWorkspacePreferences();});
