@@ -138,14 +138,17 @@ export async function searchWorkspaceNames(
         const relativePath = path.slice(workspaceRoot.replace(/[\\/]+$/u, '').length).replace(/^[\\/]/u, '');
         matches.push({ path, relativePath, type: entry.type });
       }
-      if (entry.type === 'directory' && current.depth < maxDepth) pending.push({ path, depth: current.depth + 1 });
+      if (entry.type === 'directory') {
+        if (current.depth < maxDepth) pending.push({ path, depth: current.depth + 1 });
+        else truncated = true;
+      }
       if (entriesVisited >= maxEntries) {
         truncated = true;
         break;
       }
     }
   }
-  if (pending.length || visited.size >= maxDirectories) truncated = true;
+  if (pending.length) truncated = true;
   matches.sort((a, b) => a.relativePath.localeCompare(b.relativePath, undefined, { numeric: true, sensitivity: 'base' }));
   return { matches, directoriesVisited: visited.size, entriesVisited, truncated };
 }
