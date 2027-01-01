@@ -59,6 +59,13 @@ export class SaveCoordinator {
     return this.stateValue;
   }
 
+  clear(): void {
+    this.cancel();
+    this.generation++;
+    this.baseline = '';
+    this.setState({ status: 'empty' });
+  }
+
   load(document: SaveDocument): void {
     this.cancel();
     this.generation++;
