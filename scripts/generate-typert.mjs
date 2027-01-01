@@ -111,6 +111,7 @@ export declare function Remote(exportName: string): RemoteDecorator;
     skipLibCheck: true,
     experimentalDecorators: false,
     lib: ['ES2024', 'DOM', 'DOM.Iterable'],
+    types: ['node'],
   };
   writeFileSync(join(packageRoot, 'tsconfig.json'), JSON.stringify({
     compilerOptions: { ...compilerOptions, composite: true, noEmit: true },
