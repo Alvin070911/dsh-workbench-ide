@@ -1,5 +1,6 @@
 export interface SaveDocument {
   sessionId: string;
+  workspaceRoot: string;
   path: string;
   content: string;
   version: string | null;
@@ -7,6 +8,7 @@ export interface SaveDocument {
 
 export interface SaveRequest {
   sessionId: string;
+  workspaceRoot: string;
   path: string;
   content: string;
   expectedVersion: string | null;
@@ -99,6 +101,7 @@ export class SaveCoordinator {
     try {
       const result = await this.transport.save({
         sessionId: current.sessionId,
+        workspaceRoot: current.workspaceRoot,
         path: current.path,
         content: submittedContent,
         expectedVersion: current.version,
