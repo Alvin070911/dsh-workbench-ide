@@ -1,7 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Session } from '@deepseek-ai/dsh-session';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
-import { saveWorkspaceFile, type GuardedSaveRequest, type GuardedSaveResult } from './save.js';
+import { saveWorkspaceFile } from './save.js';
+import type { GuardedSaveRequest, GuardedSaveResult } from 'dsh-workbench-ide/types';
 
 /**
  * Session-scoped guarded file mutation exposed only through the generated Typert Remote.
