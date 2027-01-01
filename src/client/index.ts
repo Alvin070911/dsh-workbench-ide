@@ -63,6 +63,7 @@ export async function apply(ctx:any):Promise<void>{
    saveButton.disabled=state.status!=='dirty'&&state.status!=='error';
    saveState.textContent=state.status==='empty'?'Open a file to edit':state.status==='clean'?'Saved':state.status==='dirty'?'Unsaved changes':state.status==='saving'?'Saving…':state.status==='conflict'?'Conflict · reload before saving':'Save failed: '+state.message;
   });
+  ctx.effect?.(()=>()=>saveCoordinator.dispose());
   saveButton.addEventListener('click',()=>void saveCoordinator.save());
   root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void saveCoordinator.save();}});
   let activeSessionId:string|undefined;
@@ -96,7 +97,7 @@ export async function apply(ctx:any):Promise<void>{
   const openFile=async(path:string,append=false)=>{
    if(!activeSessionId)return;
    if(!append&&hasUnsaved()&&!mayLeaveFile())return;
-   if(!append){saveButton.disabled=true;saveState.textContent='Loading file…';loadedVersion=undefined;}
+   if(!append){saveCoordinator.clear();saveButton.disabled=true;saveState.textContent='Loading file…';loadedVersion=undefined;}
    readController?.abort();
    const controller=track();readController=controller;
    const sessionId=activeSessionId;const token=generation;
@@ -147,6 +148,7 @@ export async function apply(ctx:any):Promise<void>{
   };
   const activateSession=(id:string|undefined)=>{
    if(id!==activeSessionId&&!mayLeaveFile()){sessionSelect.value=activeSessionId??'';return;}
+   saveCoordinator.clear();
    generation++;abortRequests();activeSessionId=id;selectedFile=undefined;loadedText='';expanded.clear();listings.clear();tree.replaceChildren();filePath.textContent='Select a file';
    const row=id?ctx.sessions.list.getSnapshot().byId[id]:undefined;
    workspaceRoot=typeof row?.cwd==='string'&&row.cwd.length?row.cwd:undefined;
