@@ -356,3 +356,22 @@ test('guarded save maps a file disappearing inside the filesystem write to a con
   );
 });
 
+
+
+import { diffLines } from '../dist/client/client/editor/diff.js';
+test('CodeMirror diff marks additions and deletions while preserving common lines', () => {
+  assert.deepEqual(diffLines('one\\ntwo\\nthree', 'one\\nTWO\\nthree'), [
+    { kind: 'same', text: 'one' },
+    { kind: 'removed', text: 'two' },
+    { kind: 'added', text: 'TWO' },
+    { kind: 'same', text: 'three' },
+  ]);
+});
+test('large diffs use a bounded prefix/suffix fallback', () => {
+  assert.deepEqual(diffLines('head\\nold\\ntail', 'head\\nnew\\ntail', 1), [
+    { kind: 'same', text: 'head' },
+    { kind: 'removed', text: 'old' },
+    { kind: 'added', text: 'new' },
+    { kind: 'same', text: 'tail' },
+  ]);
+});
