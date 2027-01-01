@@ -34,7 +34,7 @@ export function apply(ctx:any):void{
  };
  if(typeof document!=='undefined')ensureApprovalPanel();
  const remote=ctx.remote;
- const stopApproval=remote?.$on?.('approval/request',function(request:any,next:()=>Promise<'allowed-once'|'rejected'|'cancelled'>){
+ const stopApproval=remote?.$on?.('approval/request',function(this:unknown,request:any,next:()=>Promise<'allowed-once'|'rejected'|'cancelled'>){
   const sessionId=ctx.sessions?.scopeOf?.(this);
   // Do not claim requests outside a session owned by this Client scope.
   if(typeof sessionId!=='string')return next();
