@@ -37,6 +37,7 @@ try {
   if (checkedOut !== upstreamCommit) {
     throw new Error(`Unexpected DSH source revision: expected ${upstreamCommit}, received ${checkedOut}`);
   }
+  runGit(['-C', upstream, 'sparse-checkout', 'init', '--cone']);
   runGit(['-C', upstream, 'sparse-checkout', 'set', 'packages/typert/generator']);
   symlinkSync(join(projectRoot, 'node_modules'), join(upstream, 'node_modules'), linkType);
   symlinkSync(join(projectRoot, 'node_modules'), join(workspace, 'node_modules'), linkType);
