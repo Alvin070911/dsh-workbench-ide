@@ -72,7 +72,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let terminalView:any;
   let terminalDetach:(()=>void)|undefined;
   let terminalUnsubscribe:(()=>void)|undefined;
-  let terminalRevision=0;
+  let terminalRevision=0;\n  let terminalInstanceCounter=0;\n  const terminalInstances=new Map<string,number>();
   const showBottomPanel=(tab:'terminal'|'problems'|'lsp'|'git')=>{
    bottomPanel.hidden=false;terminalPanel.hidden=tab!=='terminal';problemsPanel.hidden=tab!=='problems';lspPanel.hidden=tab!=='lsp';gitPanel.hidden=tab!=='git';
    root.querySelectorAll<HTMLButtonElement>('[data-bottom-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.bottomTab===tab)));
@@ -139,8 +139,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   root.querySelector<HTMLButtonElement>('.dsh-wb-terminal')!.addEventListener('click',()=>showBottomPanel('terminal'));
   root.querySelector<HTMLButtonElement>('.dsh-wb-problems')!.addEventListener('click',()=>showBottomPanel('problems'));
   root.querySelector<HTMLButtonElement>('.dsh-wb-lsp')!.addEventListener('click',()=>showBottomPanel('lsp'));
-  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-new')!.addEventListener('click',()=>{stopTerminalView();terminalScreen.textContent='';startTerminal();});
-  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!.addEventListener('click',()=>{void terminalView?.close().finally(stopTerminalView);});
+  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-new')!.addEventListener('click',()=>{const old=terminalView;void Promise.resolve(old?.close()).finally(()=>{stopTerminalView();if(activeSessionId)terminalInstances.set(activeSessionId,++terminalInstanceCounter);terminalScreen.textContent='';startTerminal();});});
+  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!.addEventListener('click',()=>{const old=terminalView;void Promise.resolve(old?.close()).finally(()=>{if(activeSessionId)terminalInstances.delete(activeSessionId);stopTerminalView();terminalScreen.textContent='';terminalState.textContent='Terminal closed';});});
   terminalInput.addEventListener('submit',event=>{event.preventDefault();const input=terminalInput.querySelector<HTMLInputElement>('input')!;if(!terminalView||!input.value)return;terminalView.write(input.value+'\r',true);input.value='';});
   root.querySelectorAll<HTMLButtonElement>('[data-git-command]').forEach(button=>button.addEventListener('click',()=>{showBottomPanel('terminal');startTerminal();const command=button.dataset.gitCommand==='status'?'git status --short --branch':button.dataset.gitCommand==='branch'?'git branch --show-current':'git diff --stat';terminalView?.write(command+'\r',true);}));
 
