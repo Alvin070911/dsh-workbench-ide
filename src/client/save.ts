@@ -70,7 +70,7 @@ export class SaveCoordinator {
     const document = this.document();
     if (!document || this.stateValue.status === 'saving') {
       if (document && this.stateValue.status === 'saving') {
-        this.setState({ status: 'dirty', document: { ...document, content } });
+        this.setState({ status: 'saving', document: { ...document, content } });
       }
       return;
     }
@@ -83,11 +83,6 @@ export class SaveCoordinator {
   async save(): Promise<boolean> {
     const current = this.document();
     if (!current || this.stateValue.status === 'saving' || this.stateValue.status === 'clean') return false;
-    if (current.version === null && current.content.length === 0) {
-      this.setState({ status: 'error', document: current, message: 'Refusing to create an empty file without an explicit create flow.' });
-      return false;
-    }
-
     const token = this.generation;
     const submittedContent = current.content;
     const controller = new AbortController();
