@@ -9,9 +9,11 @@ import workbenchCss from'./styles/workbench.css';
 export const name=PLUGIN_ID;
 export const inject=['remote','sessions','slots','remote:workspaceFiles'];
 
-export async function apply(ctx:any):Promise<void>{
- const unmountSaveRemote=await ctx.remote.$mount(TYPERT_REMOTE);
- ctx.effect?.(()=>async()=>{await unmountSaveRemote();});
+export async function apply(ctx:any):Promise<()=>Promise<void>>{
+ const unmountMountedRemote=await ctx.remote.$mount(TYPERT_REMOTE);
+ let remoteMounted=true;
+ const unmountSaveRemote=async()=>{if(!remoteMounted)return;remoteMounted=false;await unmountMountedRemote();};
+ ctx.effect?.(()=>unmountSaveRemote);
  const state=new LayoutStateMachine();
  let approvalPanel:HTMLElement|undefined;
  const queue=new ApprovalQueue(()=>renderApprovals());
@@ -113,7 +115,7 @@ export async function apply(ctx:any):Promise<void>{
     loadedText=appendPage(loadedText,page);nextOffset=page.offset+page.lines;atEof=page.eof;
     renderFileContent();
     if(atEof&&loadedVersion&&workspaceRoot){saveCoordinator.load({sessionId,path:workspaceRelativePath(workspaceRoot,path),content:loadedText,version:loadedVersion});}
-   }catch(error){if(controller.signal.aborted||token!==generation)return;pre.textContent=(append?loadedText+'\n\n':'')+'Read failed: '+(error instanceof Error?error.message:String(error));}
+   }catch(error){if(controller.signal.aborted||token!==generation)return;pre.value=(append?loadedText+'\n\n':'')+'Read failed: '+(error instanceof Error?error.message:String(error));}
    finally{requests.delete(controller);if(readController===controller)readController=undefined;}
   };
   const renderFileContent=()=>{
@@ -176,5 +178,6 @@ export async function apply(ctx:any):Promise<void>{
  const slots=ctx.slots;
  if(slots?.register){const dispose=slots.register('workbench.main',mount);if(typeof dispose==='function')ctx.effect?.(()=>{dispose();});}
  else if(typeof document!=='undefined'){const root=document.createElement('div');root.id='dsh-workbench-ide-root';document.body.append(root);mount(root);ctx.effect?.(()=>()=>{root.remove();});}
+ return unmountSaveRemote;
 }
 export default apply;
