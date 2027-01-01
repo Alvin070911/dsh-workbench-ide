@@ -12,7 +12,7 @@
 - Fixed protocol constants and handshake response containing the resolved configuration, capabilities, compatibility boolean and warnings.
 - Authenticated exact WebServer route at `/dsh-workbench-ide/v1`; Client uses same-origin POST.
 - Client bundle build emits the DSH lazy-CJS factory registration shape `window.__ModuleLoader__.load({id, factory})`, with CodeMirror dependencies bundled.
-- Capability probing for workspace/tools/approval/shell; terminal and diagnostics downgrade modes.
+- Capability probing now checks the documented DSH service contracts: `workspaceFiles.scopeOf/list/read/stat`, `terminalController.openForAgent/readScreen/attach/close`, `approval.setPolicy`, `tools.guard`, and `lsp.query`; terminal and diagnostics downgrade when those exact methods are absent.
 - `ctx.tools.guard()` monotonic final guard screens command-like arguments against hardGuardCommands and denies matching tool dispatches. It cannot grant permission or bypass the DSH sandbox.
 - Native DSH approval policy bridge: the Host calls `ctx.approval.setPolicy(agent, 'ask')` for currently listed agents and on the official `agent/created` serial lifecycle event (including startup/resume sources). `manual` and `auto-policy` conservatively map to native `ask`; dynamic risk-based `auto-policy` is not implemented. `bypass` is always forced to `manual`, even when `allowBypass=true`, because the documented DSH policy API only exposes `ask`/`never` and no supported bypass grant API. No answerer is fabricated; without a real answerer, DSH returns `unavailable` and denies.
 
@@ -20,7 +20,7 @@
 - The actual DSH `approval/request` waterfall is not yet paired with a Workbench human-answerer UI. The Host now sets native per-agent policy to `ask`, but until a trusted human answerer is implemented, DSH's missing-answerer result remains `unavailable` and denies. This is safe but not a complete interactive approval feature.
 - `auto-policy` currently maps conservatively to native `ask`; no risk-classification/Auto-review provider mapping exists yet.
 - The Client is currently a workbench shell, not the full Explorer/multi-tab save/rename/Diff/Git/terminal/Problems/session/Trajectory product.
-- Workspace and shell adapters are typed capability seams; concrete Dsh service methods must be bound after probing the installed 0.4.x runtime.
+- Workspace adapter uses the documented session-scoped `workspaceFiles` read/list/stat API. It intentionally exposes no direct write: edits must traverse `ctx.fs` policy events and the DSH sandbox. Terminal adapter uses `terminalController.openForAgent` (not unrestricted user-shell `create`), `readScreen`, `attach`, and `close`. The exact Remote routing/request payloads and 0.4.x runtime permissions remain unverified.
 - No actual LSP server is started. Diagnostics are a pluggable seam with static/disabled fallback.
 
 ## Test evidence
