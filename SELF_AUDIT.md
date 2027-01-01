@@ -1,8 +1,31 @@
 # Self-audit / 自检报告
 
-## Latest status — 2027-01-01: P0/P1 hardening, P2 settings/search and initial P3 integrations
+## Latest status — 2027-01-02: xterm terminal, parser diagnostics and DSH runtime contract review
 
-**P0 guarded-save code and generated Remote wiring are present, but real DSH Host/Client profile acceptance is still external and unverified. P1 rejects unknown policies during rename/delete. P2 now includes an independent settings center, bounded name/content search, result-to-line navigation and broader English/Simplified Chinese status labels. Initial P3 integrations add a DSH-backed terminal view, read-only Git inspection, a limited Problems panel and a Session-scoped LSP query Remote.** CI success is not proof that an actual DSH profile loaded the Host Remotes, terminal client service, LSP provider or sandbox provider.
+**P2 settings/search remain implemented. P3 terminal now uses xterm.js 6 + FitAddon over the official DSH `webTerminals` / `TerminalView` Client service, including ANSI output parsing, terminal resize synchronization, keyboard input, and an IME composition-commit fallback. Problems now surface CodeMirror parser error nodes for the enabled JS/TS/JSX/TSX, JSON/JSONC, HTML/XML, CSS, Markdown and Python language modes. LSP remains correctly bounded to the four operations in the DSH 0.4.0-rc.2 seam; the new runtime guide documents configuring the official stdio Provider. Git remains read-only because subprocess writes are not proven to inherit the per-call workspace sandbox. Real DSH Host/Client acceptance is still pending.**
+
+### This round delivered
+- Add `@xterm/xterm` 6 and `@xterm/addon-fit`; render the DSH TerminalView stream in an actual xterm emulator instead of a plain text `pre`.
+- Parse ANSI/VT output through xterm; acknowledge each DSH frame only after xterm finishes writing it.
+- Use FitAddon + ResizeObserver to send measured columns/rows through `TerminalView.resize()`.
+- Send terminal emulator input through `TerminalView.write()`; preserve the DSH typed-input marker and avoid treating focus reports as human input.
+- Add IME composition commit fallback for cases where xterm's helper textarea misses committed text; it checks already delivered data to avoid duplicate commits.
+- Declare and inject the official `@deepseek-ai/dsh-api-terminal-controller` Client capability.
+- Extend Problems from JSON.parse-only checks to CodeMirror parser error nodes across currently enabled language modes. These are syntax diagnostics only, not type checking, linting or compiler diagnostics.
+- Add `docs/DSH_RUNTIME_ACCEPTANCE.md` with official LSP stdio Provider setup, terminal and diagnostics limits, Git write safety gates, and a real-runtime acceptance matrix.
+- Recheck DSH `dsh-v0.4.0-rc.2` upstream contracts: the LSP seam exposes only Definition, References, Implementation and Hover; it does not expose Diagnostics.
+
+### Still blocked / not claimed complete
+- Git Stage/Commit: no verified DSH API has been established that both authorizes the user operation and constrains Git metadata/index/worktree writes to the active Session sandbox. Do not expose `git add` or `git commit` via unrestricted subprocess.
+- Problems semantic diagnostics: compiler/type/lint diagnostics require configured language tooling; upstream `ctx.lsp` has no diagnostics operation.
+- LSP Provider: the plugin documents a valid deployment-side `dsh-lsp-stdio` configuration, but does not install language servers or alter the user's DSH Host profile automatically.
+- Terminal IME/TUI behavior: xterm integration is implemented, but different browser/OS input methods, full-screen TUIs and recovery must be verified in the actual target profile.
+- Real DSH Host/Client acceptance: CI does not launch the user's DSH `0.4.0-rc.2` profile. This remains pending and must not be marked passed.
+
+### Verification boundary
+- GitHub Actions run `53168757212` passed Typecheck, Build, Tests and Package whitelist for its corresponding main commit (`afe0eff6...`), before the final IME integration commits.
+- A new CI run is triggered by the latest IME integration commit; its result must be checked before claiming the latest code is green.
+- Automated fake-context tests do not replace real DSH Host/Client acceptance.
 
 ### P0 gate
 - Typert generator, Host service, Session lookup projection, Client mount, guarded save and UI code are present.
