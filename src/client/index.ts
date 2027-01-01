@@ -5,6 +5,8 @@ import{createEditor}from'./editor/adapter.js';
 import{diffLines}from'./editor/diff.js';
 import{LocalDraftStore,localDraftKey,type LocalDraft}from'./editor/drafts.js';
 import{LayoutStateMachine}from'./state/layout.js';
+import{WorkspacePreferenceStore,defaultWorkspacePreferences}from'./state/preferences.js';
+import{translate,type Locale}from'../shared/i18n/index.js';
 import{ApprovalQueue}from'./approval.js';
 import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,sameWorkspaceRoot,workspaceRelativePath,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
 import workbenchCss from'./styles/workbench.css';
@@ -50,14 +52,17 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
 
  const mount=(root:HTMLElement)=>{
   if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}
-  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><label class="dsh-wb-drafts-toggle"><input type="checkbox" class="dsh-wb-drafts-enabled">Local drafts</label><button type="button" data-editor-action="restore-draft" hidden>Restore draft</button><button type="button" data-editor-action="new-file" title="Create a guarded workspace file">New</button><button type="button" data-editor-action="rename" title="Rename the clean active file">Rename</button><button type="button" data-editor-action="delete" title="Delete the clean active file">Delete</button><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
+  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong class="dsh-wb-title">DSH Workbench IDE</strong><nav><button data-mode="agent" class="dsh-wb-mode-agent">Agent</button><button data-mode="ide" class="dsh-wb-mode-ide">IDE</button><label class="dsh-wb-setting">Theme<select class="dsh-wb-theme" aria-label="Theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label class="dsh-wb-setting">Language<select class="dsh-wb-locale" aria-label="Language"><option value="en">English</option><option value="zh-CN">简体中文</option></select></label></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong class="dsh-wb-explorer-label">Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><div class="dsh-wb-search-row"><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><button class="dsh-wb-workspace-search" type="button">Search workspace</button></div><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><label class="dsh-wb-drafts-toggle"><input type="checkbox" class="dsh-wb-drafts-enabled">Local drafts</label><button type="button" data-editor-action="restore-draft" hidden>Restore draft</button><button type="button" data-editor-action="new-file" title="Create a guarded workspace file">New</button><button type="button" data-editor-action="rename" title="Rename the clean active file">Rename</button><button type="button" data-editor-action="delete" title="Delete the clean active file">Delete</button><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button class="dsh-wb-terminal">Terminal</button><button class="dsh-wb-problems">Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
   ensureApprovalPanel(root);renderApprovals();
-  root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.addEventListener('click',()=>{const mode=button.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:240,chatWidth:320,bottomHeight:180,openTabs:tabPaths,activeFile:selectedFile??null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;}));
+  root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.addEventListener('click',()=>{const mode=button.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:preferences.explorerWidth,chatWidth:preferences.chatWidth,bottomHeight:preferences.bottomHeight,openTabs:tabPaths,activeFile:selectedFile??null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;saveWorkspacePreferences();}));
   const status=root.querySelector<HTMLElement>('.dsh-wb-status')!;
   const request={pluginId:PLUGIN_ID,protocolVersion:PROTOCOL_VERSION,clientBuild:'0.1.0-alpha.1'};
   fetch(RPC_CHANNEL,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(request)}).then(async response=>{if(!response.ok)throw new Error('handshake HTTP '+response.status);return response.json();}).then((result:any)=>{status.textContent=result?.compatible?'Connected':'Protocol mismatch — native view available';}).catch(()=>{status.textContent='Host unavailable — read-only fallback';});
 
   const sessionSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-explorer-head select')!;
+  const themeSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-theme')!;
+  const localeSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-locale')!;
+  const workspaceSearchButton=root.querySelector<HTMLButtonElement>('.dsh-wb-workspace-search')!;
   const refreshButton=root.querySelector<HTMLButtonElement>('.dsh-wb-refresh')!;
   const treeSearch=root.querySelector<HTMLInputElement>('.dsh-wb-tree-search')!;
   const tree=root.querySelector<HTMLElement>('.dsh-wb-tree')!;
@@ -77,6 +82,11 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const listings=new Map<string,{loading:boolean;value?:WorkspaceListing;error?:string}>();
   const coordinators=new Map<string,SaveCoordinator>();
   const draftStore=new LocalDraftStore();
+  let preferenceStore:WorkspacePreferenceStore;
+  try{preferenceStore=new WorkspacePreferenceStore(typeof localStorage==='undefined'?undefined:localStorage);}catch{preferenceStore=new WorkspacePreferenceStore();}
+  let preferences=defaultWorkspacePreferences();
+  let workspaceSearchController:AbortController|undefined;
+  let workspaceSearchGeneration=0;
   const hydratingDraftKeys=new Set<string>();
   const staleDrafts=new Map<string,LocalDraft>();
   let draftsEnabled=false;
@@ -102,6 +112,9 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let fontSize=13;
   let diffVisible=false;
   const tabKey=(sessionId:string,path:string)=>JSON.stringify([sessionId,path]);
+  const saveWorkspacePreferences=()=>{if(!activeSessionId||!workspaceRoot)return;preferences={...preferences,openTabs:[...tabPaths],activeFile:selectedFile??null,expandedDirectories:[...expanded],fontSize,lineWrap,theme:themeSelect.value as 'system'|'light'|'dark',locale:localeSelect.value as Locale,mode:state.currentMode};preferenceStore.save(activeSessionId,workspaceRoot,preferences);};
+  const applyTheme=()=>{const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.theme=themeSelect.value;};
+  const applyLocale=()=>{const locale=localeSelect.value as Locale;const set=(selector:string,key:Parameters<typeof translate>[1])=>{const element=root.querySelector<HTMLElement>(selector);if(element)element.textContent=translate(locale,key);};set('.dsh-wb-explorer-label','explorer');set('.dsh-wb-mode-agent','agent');set('.dsh-wb-mode-ide','ide');set('.dsh-wb-save','save');set('.dsh-wb-workspace-search','searchWorkspace');set('.dsh-wb-terminal','terminal');set('.dsh-wb-problems','problems');const chat=root.querySelector<HTMLElement>('.dsh-wb-chat');if(chat)chat.textContent=translate(locale,'chat');};
   let openFile:(path:string,append?:boolean)=>Promise<void>=async()=>undefined;
   const activeCoordinator=()=>activeKey?coordinators.get(activeKey):undefined;
   const updateRestoreDraftButton=()=>{const draft=activeKey?staleDrafts.get(activeKey):undefined;restoreDraftButton.hidden=!draft;restoreDraftButton.disabled=!draft;};
@@ -157,10 +170,10 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     const next=tabPaths[Math.max(0,index-1)]??tabPaths[0];
     if(next)void openFile(next);else{editorAdapter?.destroy();editorAdapter=undefined;editor.replaceChildren();const message=document.createElement('div');message.className='dsh-wb-editor-placeholder';message.textContent='Select a file from the workspace.';editor.append(message);filePath.textContent='Select a file';updateSaveState({status:'empty'});}
    }
-   renderTabs();
+   renderTabs();saveWorkspacePreferences();
   };
   const hasUnsaved=()=>[...coordinators.values()].some(coordinator=>['dirty','saving','conflict','error'].includes(coordinator.state.status));
-  const abortRequests=()=>{for(const controller of requests)controller.abort();requests.clear();readController?.abort();readController=undefined;};
+  const abortRequests=()=>{for(const controller of requests)controller.abort();requests.clear();readController?.abort();readController=undefined;workspaceSearchController?.abort();workspaceSearchController=undefined;workspaceSearchGeneration++;};
   const track=()=>{const controller=new AbortController();requests.add(controller);return controller;};
   const showError=(message:string)=>{treeStatus.textContent=message;};
   const renderDiff=()=>{
@@ -225,7 +238,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
      const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry';button.style.paddingLeft=(depth*14+8)+'px';
      if(entry.type==='directory'){
       const isOpen=expanded.has(child);button.setAttribute('aria-expanded',String(isOpen));button.textContent=(isOpen?'▾ 📂 ':'▸ 📁 ')+entry.name;
-      button.addEventListener('click',()=>{if(isOpen)expanded.delete(child);else{expanded.add(child);void loadDirectory(child,activeSessionId!,generation);}renderTree();});
+      button.addEventListener('click',()=>{if(isOpen)expanded.delete(child);else{expanded.add(child);void loadDirectory(child,activeSessionId!,generation);}renderTree();saveWorkspacePreferences();});
      }else{button.textContent='📄 '+entry.name;button.addEventListener('click',()=>void openFile(child));}
      tree.append(button);
      if(entry.type==='directory'&&expanded.has(child))draw(child,depth+1);
@@ -233,6 +246,38 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     if(itemState.value?.truncated){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Directory listing truncated by Host limit.';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
    };
    draw(workspaceRoot,0);
+  };
+  const searchWorkspaceNames=async()=>{
+   const query=treeSearch.value.trim().toLocaleLowerCase();
+   if(!query||!activeSessionId||!workspaceRoot){showError('Enter a file or folder name to search.');return;}
+   workspaceSearchController?.abort();
+   const controller=new AbortController();workspaceSearchController=controller;
+   const token=++workspaceSearchGeneration;const sessionId=activeSessionId;const rootPath=workspaceRoot;
+   tree.replaceChildren();showError('Searching workspace file and folder names…');
+   const pending:Array<{path:string;depth:number}>=[{path:rootPath,depth:0}];
+   const visited=new Set<string>();const matches:Array<{path:string;type:'file'|'directory'}>=[];
+   let entriesSeen=0;let truncated=false;
+   try{
+    while(pending.length&&visited.size<200&&entriesSeen<5000){
+     const current=pending.shift()!;if(visited.has(current.path)||current.depth>16)continue;visited.add(current.path);
+     const listing=unwrapRemote<WorkspaceListing>(await ctx.remote.workspaceFiles.list(sessionId,{path:current.path},controller.signal));
+     if(controller.signal.aborted||token!==workspaceSearchGeneration||sessionId!==activeSessionId)return;
+     if(listing.truncated)truncated=true;
+     for(const entry of listing.entries){
+      entriesSeen++;const path=childPath(current.path,entry.name);
+      if(entry.name.toLocaleLowerCase().includes(query)&&(entry.type==='file'||entry.type==='directory'))matches.push({path,type:entry.type});
+      if(entry.type==='directory'&&current.depth<16)pending.push({path,depth:current.depth+1});
+      if(entriesSeen>=5000){truncated=true;break;}
+     }
+    }
+    if(pending.length||visited.size>=200)truncated=true;
+    if(token!==workspaceSearchGeneration||sessionId!==activeSessionId)return;
+    tree.replaceChildren();
+    for(const match of matches){const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry dsh-wb-search-result';button.textContent=(match.type==='directory'?'📁 ':'📄 ')+match.path.slice(rootPath.replace(/[\\/]+$/u,'').length).replace(/^[\\/]/u,'');button.title=match.path;if(match.type==='file')button.addEventListener('click',()=>void openFile(match.path));else button.addEventListener('click',()=>{expanded.add(match.path);void loadDirectory(match.path,sessionId,generation);renderTree();saveWorkspacePreferences();});tree.append(button);}
+    showError('Found '+matches.length+' name matches'+(truncated?' (search limit reached; results may be incomplete).':'.'));
+    if(!matches.length){const empty=document.createElement('div');empty.className='dsh-wb-tree-message';empty.textContent='No matching file or folder names.';tree.append(empty);}
+   }catch(error){if(!controller.signal.aborted&&token===workspaceSearchGeneration)showError('Workspace search failed: '+(error instanceof Error?error.message:String(error)));}
+   finally{if(workspaceSearchController===controller)workspaceSearchController=undefined;}
   };
   const showActiveTab=()=>{
    const coordinator=activeCoordinator();
@@ -252,7 +297,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
      readController?.abort();selectedFile=path;activeKey=key;filePath.textContent=path;diffVisible=false;showActiveTab();return;
     }
     if(!tabPaths.includes(path))tabPaths.push(path);
-    activeKey=key;selectedFile=path;loadedText='';loadedVersion=undefined;nextOffset=0;atEof=false;canEdit=false;diffVisible=false;filePath.textContent=path;updateSaveState({status:'empty'});renderTabs();
+    activeKey=key;selectedFile=path;loadedText='';loadedVersion=undefined;nextOffset=0;atEof=false;canEdit=false;diffVisible=false;filePath.textContent=path;updateSaveState({status:'empty'});renderTabs();saveWorkspacePreferences();
    }
    readController?.abort();
    const controller=track();readController=controller;
@@ -306,17 +351,28 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    finally{requests.delete(controller);if(readController===controller)readController=undefined;}
   };
   const activateSession=(id:string|undefined)=>{
+   if(id!==activeSessionId&&activeSessionId&&workspaceRoot)saveWorkspacePreferences();
    if(id!==activeSessionId&&hasUnsaved()&&!window.confirm('Discard unsaved changes in all open files from this Session?')){sessionSelect.value=activeSessionId??'';return;}
    if(id!==activeSessionId){
     for(const coordinator of coordinators.values())coordinator.dispose();
     coordinators.clear();originalContent.clear();tabPaths.splice(0);activeKey=undefined;
    }
-   generation++;readGeneration++;abortRequests();activeSessionId=id;selectedFile=undefined;loadedText='';loadedVersion=undefined;canEdit=false;diffVisible=false;expanded.clear();listings.clear();tree.replaceChildren();renderTabs();filePath.textContent='Select a file';
+   generation++;readGeneration++;abortRequests();activeSessionId=id;selectedFile=undefined;loadedText='';loadedVersion=undefined;canEdit=false;diffVisible=false;expanded.clear();listings.clear();tabPaths.splice(0);activeKey=undefined;tree.replaceChildren();renderTabs();filePath.textContent='Select a file';
    const row=id?ctx.sessions.list.getSnapshot().byId[id]:undefined;
    workspaceRoot=typeof row?.cwd==='string'&&row.cwd.length?row.cwd:undefined;
    if(!id){showError('No sessions available.');return;}
    if(!workspaceRoot){showError('This session has no working directory.');return;}
+   preferences=preferenceStore.load(id,workspaceRoot);
+   const withinRoot=(path:string)=>{try{workspaceRelativePath(workspaceRoot!,path);return true;}catch{return false;}};
+   for(const path of preferences.openTabs)if(withinRoot(path))tabPaths.push(path);
+   for(const path of preferences.expandedDirectories)if(withinRoot(path))expanded.add(path);
+   lineWrap=preferences.lineWrap;fontSize=preferences.fontSize;
+   themeSelect.value=preferences.theme;localeSelect.value=preferences.locale;applyTheme();applyLocale();
+   editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));
    showError(workspaceRoot);void loadDirectory(workspaceRoot,id,generation);
+   for(const path of expanded)void loadDirectory(path,id,generation);
+   const restoredFile=preferences.activeFile&&tabPaths.includes(preferences.activeFile)?preferences.activeFile:tabPaths[0];
+   if(restoredFile)void openFile(restoredFile);
    editorAdapter?.destroy();editorAdapter=undefined;editor.replaceChildren();const placeholder=document.createElement('div');placeholder.className='dsh-wb-editor-placeholder';placeholder.textContent='Select a file from the workspace.';editor.append(placeholder);
    saveButton.disabled=true;saveState.textContent='Open a file to edit';
   };
@@ -415,12 +471,15 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   editorAction('delete').addEventListener('click',()=>void deleteFile());
   editorAction('undo').addEventListener('click',()=>editorAdapter?.undo());
   editorAction('redo').addEventListener('click',()=>editorAdapter?.redo());
-  editorAction('wrap').addEventListener('click',()=>{lineWrap=!lineWrap;editorAdapter?.setLineWrapping(lineWrap);editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));});
-  editorAction('font-down').addEventListener('click',()=>{fontSize=Math.max(10,fontSize-1);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';});
-  editorAction('font-up').addEventListener('click',()=>{fontSize=Math.min(24,fontSize+1);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';});
+  editorAction('wrap').addEventListener('click',()=>{lineWrap=!lineWrap;editorAdapter?.setLineWrapping(lineWrap);editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));saveWorkspacePreferences();});
+  editorAction('font-down').addEventListener('click',()=>{fontSize=Math.max(10,fontSize-1);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';saveWorkspacePreferences();});
+  editorAction('font-up').addEventListener('click',()=>{fontSize=Math.min(24,fontSize+1);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';saveWorkspacePreferences();});
   editorAction('diff').addEventListener('click',()=>{diffVisible=!diffVisible;editorAction('diff').setAttribute('aria-pressed',String(diffVisible));if(diffVisible)renderDiff();else void renderEditor();});
   treeSearch.addEventListener('input',renderTree);
-  refreshButton.addEventListener('click',()=>{if(!activeSessionId||!workspaceRoot)return;listings.clear();expanded.clear();void loadDirectory(workspaceRoot,activeSessionId,generation);});
+  themeSelect.addEventListener('change',()=>{applyTheme();saveWorkspacePreferences();});
+  localeSelect.addEventListener('change',()=>{applyLocale();saveWorkspacePreferences();});
+  workspaceSearchButton.addEventListener('click',()=>void searchWorkspaceNames());
+  refreshButton.addEventListener('click',()=>{if(!activeSessionId||!workspaceRoot)return;listings.clear();void loadDirectory(workspaceRoot,activeSessionId,generation);for(const path of expanded)void loadDirectory(path,activeSessionId,generation);});
   sessionSelect.addEventListener('change',()=>activateSession(sessionSelect.value||undefined));
   updateRestoreDraftButton();
   renderSessions();
