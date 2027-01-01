@@ -77,7 +77,7 @@ test('loading another session aborts an in-flight save without changing the new 
 
 import { saveWorkspaceFile, probeWorkspaceSave, GuardedSaveError } from '../dist/host/save.js';
 
-function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write', root = '/workspace', files = new Map(), failWrite } = {}) {
+function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write', root = '/workspace', files = new Map(), failWrite, failPolicy } = {}) {
   const writes = [];
   const fs = {
     sandboxMode,
@@ -104,6 +104,7 @@ function saveContext({ sandboxMode = 'workspace-write', mode = 'workspace-write'
     fs,
     sandboxPolicy: { resolve: ({ session }) => {
       assert.equal(session.id, 'session-1');
+      if (failPolicy) throw failPolicy;
       return { mode, workspaceRoot: root };
     } },
   };
@@ -126,6 +127,15 @@ test('save capability probe enables only verified writable Session sandboxes', (
   assert.equal(denied.code, 'FS_SANDBOX_DENIED');
 
   assert.equal(probeWorkspaceSave(valid.ctx, {}).enabled, false);
+});
+
+test('guarded save denies when the Session sandbox policy resolver fails', async () => {
+  const failing = saveContext({ failPolicy: new Error('policy unavailable') });
+  assert.equal(probeWorkspaceSave(failing.ctx, { id: 'session-1' }).enabled, false);
+  await assert.rejects(
+    saveWorkspaceFile(failing.ctx, { id: 'session-1' }, { path: 'a.ts', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  );
 });
 
 test('guarded save requires a sandbox-enforcing filesystem backend', async () => {
