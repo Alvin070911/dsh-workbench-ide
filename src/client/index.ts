@@ -49,7 +49,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
 
  const mount=(root:HTMLElement)=>{
   if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}
-  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
+  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><button type="button" data-editor-action="new-file" title="Create a guarded workspace file">New</button><button type="button" data-editor-action="rename" title="Rename the clean active file">Rename</button><button type="button" data-editor-action="delete" title="Delete the clean active file">Delete</button><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
   ensureApprovalPanel(root);renderApprovals();
   root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.addEventListener('click',()=>{const mode=button.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:240,chatWidth:320,bottomHeight:180,openTabs:tabPaths,activeFile:selectedFile??null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;}));
   const status=root.querySelector<HTMLElement>('.dsh-wb-status')!;
@@ -67,6 +67,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const saveButton=root.querySelector<HTMLButtonElement>('.dsh-wb-save')!;
   const saveState=root.querySelector<HTMLElement>('.dsh-wb-save-state')!;
   const editorAction=(name:string)=>root.querySelector<HTMLButtonElement>(`[data-editor-action="${name}"]`)!;
+  const absoluteFromRelative=(relative:string)=>relative.split('/').reduce((base,part)=>childPath(base,part),workspaceRoot!);
+  const refreshWorkspace=()=>{if(!activeSessionId||!workspaceRoot)return;listings.clear();expanded.clear();void loadDirectory(workspaceRoot,activeSessionId,generation);};
   const requests=new Set<AbortController>();
   const expanded=new Set<string>();
   const listings=new Map<string,{loading:boolean;value?:WorkspaceListing;error?:string}>();
@@ -293,8 +295,65 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(next!==activeSessionId)activateSession(next);
    if(!next){activeSessionId=undefined;workspaceRoot=undefined;showError(snapshot.phase==='loading'?'Loading sessions…':'No sessions available.');}
   };
+  const createFile=async()=>{
+   if(!activeSessionId||!workspaceRoot)return;
+   const parent=selectedFile?workspaceRelativePath(workspaceRoot,selectedFile).split('/').slice(0,-1).join('/'):'';
+   const proposed=(parent?parent+'/':'')+'untitled.txt';
+   const entered=window.prompt('New workspace-relative file path (use / separators)',proposed);
+   if(!entered)return;
+   try{
+    const absolute=absoluteFromRelative(entered);
+    const relative=workspaceRelativePath(workspaceRoot,absolute);
+    await unwrapRemote(ctx.remote.workspaceSave.save(activeSessionId,{workspaceRoot,path:relative,content:'',expectedVersion:null},undefined));
+    refreshWorkspace();
+    await openFile(absolute);
+   }catch(error){saveState.textContent='Create failed: '+(error instanceof Error?error.message:String(error));}
+  };
+  const renameFile=async()=>{
+   if(!activeSessionId||!workspaceRoot||!selectedFile||!loadedVersion)return;
+   const coordinator=activeCoordinator();
+   if(!coordinator||coordinator.state.status!=='clean'){saveState.textContent='Save the active file before renaming it.';return;}
+   const oldRelative=workspaceRelativePath(workspaceRoot,selectedFile);
+   const parts=oldRelative.split('/');
+   const proposed=parts.slice(0,-1).concat('renamed-'+parts[parts.length-1]).filter(Boolean).join('/');
+   const entered=window.prompt('New workspace-relative file path (use / separators)',proposed);
+   if(!entered)return;
+   try{
+    const destination=absoluteFromRelative(entered);
+    const destinationRelative=workspaceRelativePath(workspaceRoot,destination);
+    const result=unwrapRemote<{version:string;sourceDeleted:boolean;partialReason?:string}>(await ctx.remote.workspaceSave.rename(activeSessionId,{workspaceRoot,path:oldRelative,destinationPath:destinationRelative,expectedVersion:loadedVersion},undefined));
+    refreshWorkspace();
+    if(!result.sourceDeleted){
+     saveState.textContent='Destination created, but the original file remains: '+(result.partialReason??'source cleanup failed');
+     await openFile(destination);
+     return;
+    }
+    coordinator.dispose();coordinators.delete(activeKey!);originalContent.delete(activeKey!);
+    const index=tabPaths.indexOf(selectedFile);if(index>=0)tabPaths.splice(index,1);
+    activeKey=undefined;selectedFile=undefined;
+    renderTabs();
+    await openFile(destination);
+   }catch(error){saveState.textContent='Rename failed: '+(error instanceof Error?error.message:String(error));}
+  };
+  const deleteFile=async()=>{
+   if(!activeSessionId||!workspaceRoot||!selectedFile||!loadedVersion)return;
+   const coordinator=activeCoordinator();
+   if(!coordinator||coordinator.state.status!=='clean'){saveState.textContent='Save or discard the active file before deleting it.';return;}
+   if(!window.confirm('Delete '+selectedFile+'? This cannot be undone.'))return;
+   try{
+    const relative=workspaceRelativePath(workspaceRoot,selectedFile);
+    unwrapRemote(await ctx.remote.workspaceSave.delete(activeSessionId,{workspaceRoot,path:relative,expectedVersion:loadedVersion},undefined));
+    const removedPath=selectedFile;
+    closeTab(removedPath);
+    refreshWorkspace();
+    saveState.textContent='File deleted.';
+   }catch(error){saveState.textContent='Delete failed: '+(error instanceof Error?error.message:String(error));}
+  };
   saveButton.addEventListener('click',()=>void activeCoordinator()?.save());
   root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void activeCoordinator()?.save();}});
+  editorAction('new-file').addEventListener('click',()=>void createFile());
+  editorAction('rename').addEventListener('click',()=>void renameFile());
+  editorAction('delete').addEventListener('click',()=>void deleteFile());
   editorAction('undo').addEventListener('click',()=>editorAdapter?.undo());
   editorAction('redo').addEventListener('click',()=>editorAdapter?.redo());
   editorAction('wrap').addEventListener('click',()=>{lineWrap=!lineWrap;editorAdapter?.setLineWrapping(lineWrap);editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));});
