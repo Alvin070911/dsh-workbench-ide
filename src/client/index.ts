@@ -47,42 +47,131 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
 
  const mount=(root:HTMLElement)=>{
   if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}
-  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select></div><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs">Welcome</div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><button class="dsh-wb-save" type="button" disabled>Save</button><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><textarea class="dsh-wb-file-content" aria-label="File editor" spellcheck="false" readonly>Select a file from the workspace.</textarea></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
+  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
   ensureApprovalPanel(root);renderApprovals();
-  root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(b=>b.addEventListener('click',()=>{const mode=b.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:240,chatWidth:320,bottomHeight:180,openTabs:[],activeFile:null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;}));
-  const status=root.querySelector<HTMLElement>('.dsh-wb-status');
+  root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.addEventListener('click',()=>{const mode=button.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:240,chatWidth:320,bottomHeight:180,openTabs:tabPaths,activeFile:selectedFile??null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;}));
+  const status=root.querySelector<HTMLElement>('.dsh-wb-status')!;
   const request={pluginId:PLUGIN_ID,protocolVersion:PROTOCOL_VERSION,clientBuild:'0.1.0-alpha.1'};
-  fetch(RPC_CHANNEL,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(request)}).then(async response=>{if(!response.ok)throw new Error('handshake HTTP '+response.status);return response.json();}).then((r:any)=>{if(status)status.textContent=r?.compatible?'Connected':'Protocol mismatch — native view available';}).catch(()=>{if(status)status.textContent='Host unavailable — read-only fallback';});
+  fetch(RPC_CHANNEL,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(request)}).then(async response=>{if(!response.ok)throw new Error('handshake HTTP '+response.status);return response.json();}).then((result:any)=>{status.textContent=result?.compatible?'Connected':'Protocol mismatch — native view available';}).catch(()=>{status.textContent='Host unavailable — read-only fallback';});
 
   const sessionSelect=root.querySelector<HTMLSelectElement>('.dsh-wb-explorer-head select')!;
+  const refreshButton=root.querySelector<HTMLButtonElement>('.dsh-wb-refresh')!;
+  const treeSearch=root.querySelector<HTMLInputElement>('.dsh-wb-tree-search')!;
   const tree=root.querySelector<HTMLElement>('.dsh-wb-tree')!;
   const treeStatus=root.querySelector<HTMLElement>('.dsh-wb-tree-status')!;
+  const tabsElement=root.querySelector<HTMLElement>('.dsh-wb-tabs')!;
   const filePath=root.querySelector<HTMLElement>('.dsh-wb-file-path')!;
   const editor=root.querySelector<HTMLElement>('.dsh-wb-editor')!;
   const saveButton=root.querySelector<HTMLButtonElement>('.dsh-wb-save')!;
   const saveState=root.querySelector<HTMLElement>('.dsh-wb-save-state')!;
-  const saveCoordinator=new SaveCoordinator({save:async(request,signal)=>unwrapRemote(await ctx.remote.workspaceSave.save(request.sessionId,{workspaceRoot:request.workspaceRoot,path:request.path,content:request.content,expectedVersion:request.expectedVersion},signal))},state=>{
-   saveButton.disabled=state.status!=='dirty'&&state.status!=='error';
-   saveState.textContent=state.status==='empty'?'Open a file to edit':state.status==='clean'?'Saved':state.status==='dirty'?'Unsaved changes':state.status==='saving'?'Saving…':state.status==='conflict'?'Conflict · reload before saving':'Save failed: '+state.message;
-  });
-  ctx.effect?.(()=>()=>saveCoordinator.dispose());
-  saveButton.addEventListener('click',()=>void saveCoordinator.save());
-  root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void saveCoordinator.save();}});
+  const editorAction=(name:string)=>root.querySelector<HTMLButtonElement>(`[data-editor-action="${name}"]`)!;
+  const requests=new Set<AbortController>();
+  const expanded=new Set<string>();
+  const listings=new Map<string,{loading:boolean;value?:WorkspaceListing;error?:string}>();
+  const coordinators=new Map<string,SaveCoordinator>();
+  const originalContent=new Map<string,string>();
+  const tabPaths:string[]=[];
   let activeSessionId:string|undefined;
   let workspaceRoot:string|undefined;
   let selectedFile:string|undefined;
+  let activeKey:string|undefined;
   let loadedText='';
   let loadedVersion:string|undefined;
   let nextOffset=0;
   let atEof=true;
   let generation=0;
-  const expanded=new Set<string>();
-  const listings=new Map<string,{loading:boolean;value?:WorkspaceListing;error?:string}>();
-  const requests=new Set<AbortController>();
+  let readGeneration=0;
+  let editorGeneration=0;
   let readController:AbortController|undefined;
+  let editorAdapter:Awaited<ReturnType<typeof createEditor>>|undefined;
+  let canEdit=false;
+  let lineWrap=false;
+  let fontSize=13;
+  let diffVisible=false;
+  const tabKey=(sessionId:string,path:string)=>JSON.stringify([sessionId,path]);
+  const activeCoordinator=()=>activeKey?coordinators.get(activeKey):undefined;
+  const updateSaveState=(value:SaveState)=>{
+   saveButton.disabled=value.status!=='dirty'&&value.status!=='error';
+   saveState.textContent=value.status==='empty'?'Open a file to edit':value.status==='clean'?'Saved':value.status==='dirty'?'Unsaved changes':value.status==='saving'?'Saving…':value.status==='conflict'?'Conflict · reload before saving':'Save failed: '+value.message;
+   if(value.status!=='empty')saveState.title=value.status==='conflict'?value.message:'Guarded save uses the Host Session policy and filesystem version.';
+  };
+  const makeCoordinator=(key:string)=>{
+   const coordinator=new SaveCoordinator({save:async(saveRequest,signal)=>unwrapRemote(await ctx.remote.workspaceSave.save(saveRequest.sessionId,{workspaceRoot:saveRequest.workspaceRoot,path:saveRequest.path,content:saveRequest.content,expectedVersion:saveRequest.expectedVersion},signal))},value=>{
+    if(value.status==='clean')originalContent.set(key,value.document.content);
+    if(activeKey===key)updateSaveState(value);
+    renderTabs();
+   });
+   coordinators.set(key,coordinator);
+   return coordinator;
+  };
+  const renderTabs=()=>{
+   tabsElement.replaceChildren();
+   for(const path of tabPaths){
+    if(!activeSessionId)continue;
+    const key=tabKey(activeSessionId,path);
+    const coordinator=coordinators.get(key);
+    const stateValue=coordinator?.state;
+    const tab=document.createElement('div');tab.className='dsh-wb-tab';tab.setAttribute('role','presentation');
+    const select=document.createElement('button');select.type='button';select.className='dsh-wb-tab-select';select.setAttribute('role','tab');select.setAttribute('aria-selected',String(key===activeKey));
+    const dirty=stateValue?.status==='dirty'||stateValue?.status==='saving'||stateValue?.status==='error'||stateValue?.status==='conflict';
+    select.textContent=(dirty?'● ':'')+path.split(/[\\/]/u).pop();
+    select.title=path;select.addEventListener('click',()=>void openFile(path));
+    const close=document.createElement('button');close.type='button';close.className='dsh-wb-tab-close';close.textContent='×';close.title='Close '+path;close.setAttribute('aria-label','Close '+path);
+    close.addEventListener('click',event=>{event.stopPropagation();closeTab(path);});
+    tab.append(select,close);tabsElement.append(tab);
+   }
+  };
+  const closeTab=(path:string)=>{
+   if(!activeSessionId)return;
+   const key=tabKey(activeSessionId,path);
+   const coordinator=coordinators.get(key);
+   if(coordinator&&['dirty','saving','conflict','error'].includes(coordinator.state.status)&&!window.confirm('Discard unsaved changes in '+path+'?'))return;
+   coordinator?.dispose();coordinators.delete(key);originalContent.delete(key);
+   const index=tabPaths.indexOf(path);if(index>=0)tabPaths.splice(index,1);
+   if(activeKey===key){
+    activeKey=undefined;selectedFile=undefined;loadedText='';loadedVersion=undefined;canEdit=false;diffVisible=false;
+    const next=tabPaths[Math.max(0,index-1)]??tabPaths[0];
+    if(next)void openFile(next);else{editorAdapter?.destroy();editorAdapter=undefined;editor.replaceChildren();const message=document.createElement('div');message.className='dsh-wb-editor-placeholder';message.textContent='Select a file from the workspace.';editor.append(message);filePath.textContent='Select a file';updateSaveState({status:'empty'});}
+   }
+   renderTabs();
+  };
+  const hasUnsaved=()=>[...coordinators.values()].some(coordinator=>['dirty','saving','conflict','error'].includes(coordinator.state.status));
   const abortRequests=()=>{for(const controller of requests)controller.abort();requests.clear();readController?.abort();readController=undefined;};
   const track=()=>{const controller=new AbortController();requests.add(controller);return controller;};
   const showError=(message:string)=>{treeStatus.textContent=message;};
+  const renderDiff=()=>{
+   const key=activeKey;
+   const coordinator=activeCoordinator();
+   const current=coordinator&&coordinator.state.status!=='empty'?coordinator.state.document.content:loadedText;
+   const before=key?originalContent.get(key)??loadedText:loadedText;
+   const diff=diffLines(before,current);
+   editor.replaceChildren();
+   const panel=document.createElement('div');panel.className='dsh-wb-diff';panel.setAttribute('aria-label','Text diff');
+   const heading=document.createElement('div');heading.className='dsh-wb-diff-heading';heading.textContent='Original → Current';panel.append(heading);
+   const pre=document.createElement('pre');
+   for(const line of diff){const span=document.createElement('span');span.className='dsh-wb-diff-'+line.kind;span.textContent=(line.kind==='added'?'+ ':line.kind==='removed'?'- ':'  ')+line.text+'\\n';pre.append(span);}
+   panel.append(pre);editor.append(panel);
+  };
+  const renderEditor=async()=>{
+   const ticket=++editorGeneration;
+   const path=selectedFile??'';
+   const key=activeKey;
+   const coordinator=activeCoordinator();
+   const value=coordinator&&coordinator.state.status!=='empty'?coordinator.state.document.content:loadedText;
+   editorAdapter?.destroy();editorAdapter=undefined;editor.replaceChildren();
+   if(diffVisible){renderDiff();return;}
+   const host=document.createElement('div');host.className='dsh-wb-code-editor';host.style.fontSize=fontSize+'px';editor.append(host);
+   try{
+    const mounted=await createEditor(host,value,next=>{if(key){coordinators.get(key)?.edit(next);}},path,false);
+    if(ticket!==editorGeneration||path!==selectedFile||!host.isConnected){mounted.destroy();return;}
+    editorAdapter=mounted;mounted.setEditable(canEdit&&atEof);mounted.setLineWrapping(lineWrap);
+   }catch(error){
+    if(ticket!==editorGeneration||path!==selectedFile)return;
+    const fallback=document.createElement('textarea');fallback.className='dsh-wb-file-content';fallback.setAttribute('aria-label','File editor');fallback.spellcheck=false;fallback.value=value;fallback.readOnly=!canEdit||!atEof;fallback.addEventListener('input',()=>{if(key)coordinators.get(key)?.edit(fallback.value);});editor.replaceChildren(fallback);
+    const hint=document.createElement('div');hint.className='dsh-wb-editor-hint';hint.textContent='CodeMirror failed to load; using the read-only text fallback. '+(error instanceof Error?error.message:String(error));editor.append(hint);
+   }
+   if(!atEof&&selectedFile){const more=document.createElement('button');more.type='button';more.className='dsh-wb-load-more';more.textContent='Load next 200 lines';more.addEventListener('click',()=>{if(selectedFile)void openFile(selectedFile,true);});editor.append(more);}
+  };
   const loadDirectory=async(path:string,sessionId:string,token:number)=>{
    const current=listings.get(path);if(current?.loading||current?.value)return;
    listings.set(path,{loading:true});renderTree();
@@ -94,82 +183,103 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    }catch(error){if(controller.signal.aborted||token!==generation)return;listings.set(path,{loading:false,error:error instanceof Error?error.message:String(error)});renderTree();}
    finally{requests.delete(controller);}
   };
-  const hasUnsaved=()=>['dirty','saving','conflict','error'].includes(saveCoordinator.state.status);
-  const mayLeaveFile=()=>!hasUnsaved()||window.confirm('Discard the unsaved changes in the current file?');
-  const openFile=async(path:string,append=false)=>{
-   if(!activeSessionId)return;
-   if(!append&&hasUnsaved()&&!mayLeaveFile())return;
-   if(!append){saveCoordinator.clear();saveButton.disabled=true;saveState.textContent='Loading file…';loadedVersion=undefined;}
-   readController?.abort();
-   const controller=track();readController=controller;
-   const sessionId=activeSessionId;const token=generation;
-   if(!append){selectedFile=path;loadedText='';nextOffset=0;atEof=false;filePath.textContent=path;}
-   const pre=editor.querySelector<HTMLTextAreaElement>('.dsh-wb-file-content')!;
-   pre.value=append?loadedText:'Loading file…';pre.readOnly=true;
-   try{
-    const page=unwrapRemote<WorkspacePage>(await ctx.remote.workspaceFiles.read(sessionId,{path},{offset:nextOffset,limit:200},controller.signal));
-    if(controller.signal.aborted||token!==generation||selectedFile!==path)return;
-    if(typeof page.version!=='string'||!page.version){atEof=true;saveState.textContent='File version unavailable · editing disabled';saveButton.disabled=true;pre.value='This DSH file provider did not return a version token. The file remains read-only.';return;}
-    if(append&&loadedVersion!==page.version){atEof=true;loadedVersion=undefined;saveState.textContent='File changed while loading · reopen to edit';saveButton.disabled=true;pre.value='The file changed while it was being read. Reopen it before editing.';return;}
-    if(!append)loadedVersion=page.version;
-    loadedText=appendPage(loadedText,page);nextOffset=page.offset+page.lines;atEof=page.eof;
-    renderFileContent();
-    if(atEof&&loadedVersion&&workspaceRoot){
-     const editorInput=editor.querySelector<HTMLTextAreaElement>('.dsh-wb-file-content');
-     try{
-      const capability=unwrapRemote<{enabled:boolean;reason?:string;workspaceRoot?:string}>(await ctx.remote.workspaceSave.probe(sessionId,controller.signal));
-      if(controller.signal.aborted||token!==generation||selectedFile!==path)return;
-      if(!capability.enabled||!capability.workspaceRoot||!sameWorkspaceRoot(capability.workspaceRoot,workspaceRoot)){saveButton.disabled=true;saveState.textContent=!capability.enabled?(capability.reason??'Safe editing is unavailable for this Session.'):'The Session workspace changed; reopen the file before editing.';if(editorInput)editorInput.readOnly=true;return;}
-      saveCoordinator.load({sessionId,workspaceRoot:capability.workspaceRoot,path:workspaceRelativePath(workspaceRoot,path),content:loadedText,version:loadedVersion});
-      if(editorInput)editorInput.readOnly=false;
-     }catch(capabilityError){
-      if(controller.signal.aborted||token!==generation)return;
-      saveButton.disabled=true;saveState.textContent='Safe editing unavailable: '+(capabilityError instanceof Error?capabilityError.message:String(capabilityError));if(editorInput)editorInput.readOnly=true;
-     }
-    }
-   }catch(error){if(controller.signal.aborted||token!==generation)return;pre.value=(append?loadedText+'\n\n':'')+'Read failed: '+(error instanceof Error?error.message:String(error));}
-   finally{requests.delete(controller);if(readController===controller)readController=undefined;}
-  };
-  const renderFileContent=()=>{
-   editor.replaceChildren();
-   const pre=document.createElement('textarea');pre.className='dsh-wb-file-content';pre.setAttribute('aria-label','File editor');pre.spellcheck=false;pre.value=loadedText;pre.readOnly=true;pre.addEventListener('input',()=>saveCoordinator.edit(pre.value));editor.append(pre);
-   if(!atEof&&selectedFile){const more=document.createElement('button');more.type='button';more.textContent='Load next 200 lines';more.addEventListener('click',()=>void openFile(selectedFile!,true));editor.append(more);}
-  };
+  let openFile:(path:string,append?:boolean)=>Promise<void>=async()=>undefined;
   const renderTree=()=>{
    tree.replaceChildren();
    if(!workspaceRoot)return;
+   const query=treeSearch.value.trim().toLocaleLowerCase();
    const draw=(path:string,depth:number)=>{
-    const state=listings.get(path);
-    if(!state){return;}
-    if(state.loading){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Loading…';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
-    if(state.error){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Unable to list: '+state.error;line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
-    const entries=sortWorkspaceEntries(state.value?.entries??[]);
-    if(entries.length===0){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Empty directory';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
+    const itemState=listings.get(path);
+    if(!itemState)return;
+    if(itemState.loading){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Loading…';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
+    if(itemState.error){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Unable to list: '+itemState.error;line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
+    let entries=sortWorkspaceEntries(itemState.value?.entries??[]);
+    if(query)entries=entries.filter(entry=>entry.name.toLocaleLowerCase().includes(query));
+    if(entries.length===0){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent=query?'No matching entries':'Empty directory';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
     for(const entry of entries){
      const child=childPath(path,entry.name);
-     if(entry.type==='other'){const line=document.createElement('span');line.className='dsh-wb-tree-other';line.textContent=entry.name+' (unsupported)';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);continue;}
+     if(entry.type==='other'){const line=document.createElement('span');line.className='dsh-wb-tree-other';line.textContent='◇ '+entry.name+' (unsupported)';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);continue;}
      const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry';button.style.paddingLeft=(depth*14+8)+'px';
      if(entry.type==='directory'){
-      const isOpen=expanded.has(child);button.setAttribute('aria-expanded',String(isOpen));button.textContent=(isOpen?'▾ ':'▸ ')+entry.name;
+      const isOpen=expanded.has(child);button.setAttribute('aria-expanded',String(isOpen));button.textContent=(isOpen?'▾ 📂 ':'▸ 📁 ')+entry.name;
       button.addEventListener('click',()=>{if(isOpen)expanded.delete(child);else{expanded.add(child);void loadDirectory(child,activeSessionId!,generation);}renderTree();});
-     }else{button.textContent='▧ '+entry.name;button.addEventListener('click',()=>void openFile(child));}
+     }else{button.textContent='📄 '+entry.name;button.addEventListener('click',()=>void openFile(child));}
      tree.append(button);
      if(entry.type==='directory'&&expanded.has(child))draw(child,depth+1);
     }
-    if(state.value?.truncated){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Directory listing truncated by Host limit.';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
+    if(itemState.value?.truncated){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Directory listing truncated by Host limit.';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
    };
    draw(workspaceRoot,0);
   };
+  const showActiveTab=()=>{
+   const coordinator=activeCoordinator();
+   if(coordinator&&coordinator.state.status!=='empty'){
+    loadedText=coordinator.state.document.content;loadedVersion=coordinator.state.document.version;canEdit=true;atEof=true;
+    updateSaveState(coordinator.state);void renderEditor();
+   }
+   renderTabs();
+  };
+  openFile=async(path:string,append=false)=>{
+   if(!activeSessionId)return;
+   const sessionId=activeSessionId;
+   const key=tabKey(sessionId,path);
+   if(!append){
+    const existing=coordinators.get(key);
+    if(existing&&existing.state.status!=='empty'){
+     readController?.abort();selectedFile=path;activeKey=key;filePath.textContent=path;diffVisible=false;showActiveTab();return;
+    }
+    if(!tabPaths.includes(path))tabPaths.push(path);
+    activeKey=key;selectedFile=path;loadedText='';loadedVersion=undefined;nextOffset=0;atEof=false;canEdit=false;diffVisible=false;filePath.textContent=path;updateSaveState({status:'empty'});renderTabs();
+   }
+   readController?.abort();
+   const controller=track();readController=controller;
+   const token=++readGeneration;
+   const workspaceForRead=workspaceRoot;
+   if(!append){loadedText='';nextOffset=0;atEof=false;void renderEditor();}
+   try{
+    const page=unwrapRemote<WorkspacePage>(await ctx.remote.workspaceFiles.read(sessionId,{path},{offset:nextOffset,limit:200},controller.signal));
+    if(controller.signal.aborted||token!==readGeneration||generation<0||selectedFile!==path||activeKey!==key)return;
+    if(typeof page.version!=='string'||!page.version){
+     atEof=true;canEdit=false;saveState.textContent='File version unavailable · editing disabled';saveButton.disabled=true;loadedText='This DSH file provider did not return a version token. The file remains read-only.';void renderEditor();return;
+    }
+    if(append&&loadedVersion!==page.version){
+     atEof=true;loadedVersion=undefined;canEdit=false;saveState.textContent='File changed while loading · reopen it';saveButton.disabled=true;loadedText='The file changed while it was being read. Reopen it before editing.';void renderEditor();return;
+    }
+    if(!append)loadedVersion=page.version;
+    loadedText=appendPage(loadedText,page);nextOffset=page.offset+page.lines;atEof=page.eof;
+    void renderEditor();
+    if(atEof&&loadedVersion&&workspaceForRead){
+     try{
+      const capability=unwrapRemote<{enabled:boolean;reason?:string;workspaceRoot?:string}>(await ctx.remote.workspaceSave.probe(sessionId,controller.signal));
+      if(controller.signal.aborted||token!==readGeneration||selectedFile!==path||activeKey!==key)return;
+      if(!capability.enabled||!capability.workspaceRoot||!sameWorkspaceRoot(capability.workspaceRoot,workspaceForRead)){
+       canEdit=false;saveButton.disabled=true;saveState.textContent=!capability.enabled?(capability.reason??'Safe editing is unavailable for this Session.'):'The Session workspace changed; reopen the file before editing.';void renderEditor();return;
+      }
+      const coordinator=coordinators.get(key)??makeCoordinator(key);
+      coordinator.load({sessionId,workspaceRoot:capability.workspaceRoot,path:workspaceRelativePath(workspaceForRead,path),content:loadedText,version:loadedVersion});
+      canEdit=true;updateSaveState(coordinator.state);void renderEditor();
+     }catch(capabilityError){
+      if(controller.signal.aborted||token!==readGeneration)return;
+      canEdit=false;saveButton.disabled=true;saveState.textContent='Safe editing unavailable: '+(capabilityError instanceof Error?capabilityError.message:String(capabilityError));void renderEditor();
+     }
+    }
+   }catch(error){if(controller.signal.aborted||token!==readGeneration)return;canEdit=false;loadedText='Read failed: '+(error instanceof Error?error.message:String(error));saveButton.disabled=true;saveState.textContent='Read failed';void renderEditor();}
+   finally{requests.delete(controller);if(readController===controller)readController=undefined;}
+  };
   const activateSession=(id:string|undefined)=>{
-   if(id!==activeSessionId&&!mayLeaveFile()){sessionSelect.value=activeSessionId??'';return;}
-   saveCoordinator.clear();
-   generation++;abortRequests();activeSessionId=id;selectedFile=undefined;loadedText='';expanded.clear();listings.clear();tree.replaceChildren();filePath.textContent='Select a file';
+   if(id!==activeSessionId&&hasUnsaved()&&!window.confirm('Discard unsaved changes in all open files from this Session?')){sessionSelect.value=activeSessionId??'';return;}
+   if(id!==activeSessionId){
+    for(const coordinator of coordinators.values())coordinator.dispose();
+    coordinators.clear();originalContent.clear();tabPaths.splice(0);activeKey=undefined;
+   }
+   generation++;readGeneration++;abortRequests();activeSessionId=id;selectedFile=undefined;loadedText='';loadedVersion=undefined;canEdit=false;diffVisible=false;expanded.clear();listings.clear();tree.replaceChildren();renderTabs();filePath.textContent='Select a file';
    const row=id?ctx.sessions.list.getSnapshot().byId[id]:undefined;
    workspaceRoot=typeof row?.cwd==='string'&&row.cwd.length?row.cwd:undefined;
    if(!id){showError('No sessions available.');return;}
    if(!workspaceRoot){showError('This session has no working directory.');return;}
    showError(workspaceRoot);void loadDirectory(workspaceRoot,id,generation);
-   editor.innerHTML='<textarea class="dsh-wb-file-content" aria-label="File editor" spellcheck="false" readonly>Select a file from the workspace.</textarea>';saveButton.disabled=true;saveState.textContent='Open a file to edit';
+   editorAdapter?.destroy();editorAdapter=undefined;editor.replaceChildren();const placeholder=document.createElement('div');placeholder.className='dsh-wb-editor-placeholder';placeholder.textContent='Select a file from the workspace.';editor.append(placeholder);
+   saveButton.disabled=true;saveState.textContent='Open a file to edit';
   };
   const renderSessions=()=>{
    const snapshot=ctx.sessions.list.getSnapshot();
@@ -181,10 +291,20 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(next!==activeSessionId)activateSession(next);
    if(!next){activeSessionId=undefined;workspaceRoot=undefined;showError(snapshot.phase==='loading'?'Loading sessions…':'No sessions available.');}
   };
+  saveButton.addEventListener('click',()=>void activeCoordinator()?.save());
+  root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void activeCoordinator()?.save();}});
+  editorAction('undo').addEventListener('click',()=>editorAdapter?.undo());
+  editorAction('redo').addEventListener('click',()=>editorAdapter?.redo());
+  editorAction('wrap').addEventListener('click',()=>{lineWrap=!lineWrap;editorAdapter?.setLineWrapping(lineWrap);editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));});
+  editorAction('font-down').addEventListener('click',()=>{fontSize=Math.max(10,fontSize-1);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';});
+  editorAction('font-up').addEventListener('click',()=>{fontSize=Math.min(24,fontSize+1);const host=editor.querySelector<HTMLElement>('.dsh-wb-code-editor');if(host)host.style.fontSize=fontSize+'px';});
+  editorAction('diff').addEventListener('click',()=>{diffVisible=!diffVisible;editorAction('diff').setAttribute('aria-pressed',String(diffVisible));if(diffVisible)renderDiff();else void renderEditor();});
+  treeSearch.addEventListener('input',renderTree);
+  refreshButton.addEventListener('click',()=>{if(!activeSessionId||!workspaceRoot)return;listings.clear();expanded.clear();void loadDirectory(workspaceRoot,activeSessionId,generation);});
   sessionSelect.addEventListener('change',()=>activateSession(sessionSelect.value||undefined));
   renderSessions();
   const stopSessions=ctx.sessions.list.subscribe(renderSessions);
-  ctx.effect?.(()=>()=>{stopSessions();abortRequests();});
+  ctx.effect?.(()=>()=>{stopSessions();abortRequests();editorAdapter?.destroy();for(const coordinator of coordinators.values())coordinator.dispose();coordinators.clear();});
   saveState.title='Guarded writes use the Host-resolved DSH Session, sandbox policy, and optimistic filesystem version.';
  };
  const slots=ctx.slots;
