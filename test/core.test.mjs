@@ -168,6 +168,20 @@ test('guarded save creates only when absent and passes the exact Session policy'
   assert.equal(writes[0].policy.mode, 'workspace-write');
 });
 
+test('guarded save maps DSH create races and permission failures', async () => {
+  const race = saveContext({ failWrite: Object.assign(new Error('already exists'), { code: 'FS_ALREADY_EXISTS' }) });
+  await assert.rejects(
+    saveWorkspaceFile(race.ctx, { id: 'session-1' }, { path: 'a.ts', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_STALE_VERSION',
+  );
+
+  const denied = saveContext({ failWrite: Object.assign(new Error('permission denied'), { code: 'FS_PERMISSION_DENIED' }) });
+  await assert.rejects(
+    saveWorkspaceFile(denied.ctx, { id: 'session-1' }, { path: 'a.ts', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  );
+});
+
 test('guarded save replaces only the observed version and rejects stale versions', async () => {
   const files = new Map([['/workspace/a.ts', { type: 'file', version: 'v1' }]]);
   const { ctx, writes } = saveContext({ files });
