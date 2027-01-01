@@ -15,7 +15,7 @@
 
 ## 安全审批
 
-默认 `approvalMode: auto-policy`、`approvalUnavailableFallback: manual`、`allowBypass: false`。审批服务不可用时强制 manual 并拒绝操作。hard guard 仅初筛，命中需人工审批/宿主策略拒绝。bypass 不得绕过 DSH 沙箱或工作区权限。
+默认 `approvalMode: auto-policy`、`approvalUnavailableFallback: manual`、`allowBypass: false`。Host 通过正式 `ctx.approval.setPolicy(agent, 'ask')` 为现有及新建/恢复 Agent 设置会话策略；`manual` 与 `auto-policy` 当前均保守映射为原生 `ask`。`auto-policy` 的风险分级规则尚未实现。审批服务不可用或策略写入失败时不会授权；没有 answerer 时 DSH 原生结果为 `unavailable` 并拒绝操作。hard guard 仅初筛，命中由最终 guard 拒绝工具分发。当前文档化 DSH 策略只有 `ask`/`never`，没有可验证的 bypass 授权 API，因此即使 `allowBypass: true`，`bypass` 也强制降级为 `manual`。
 
 **重要限制：** 正式审批 hook 的准确服务名和签名必须按目标 DSH 安装版本探测。本版不会伪造 hook；未确认时 fail-closed，因此不能声称已经接入所有 0.4.x 审批实现。
 
