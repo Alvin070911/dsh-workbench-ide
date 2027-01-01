@@ -1,6 +1,6 @@
 # Guarded workspace save design / 安全文件保存设计
 
-Status: Client transaction model implemented; Host write service and Remote transport remain blocked on a verified Typert publication path and target DSH runtime integration. Do not enable Save until those gates pass.
+Status: Client transaction model and a fail-closed Host save core are implemented and unit-tested. The Host core is not yet exposed through a Typert Remote, the Client is not wired to it, and the UI remains read-only. Do not enable Save until the Remote generation, Session lookup, runtime composition, and end-to-end gates pass.
 
 ## Decision
 
@@ -18,7 +18,7 @@ The intended route is a generated Host-to-Client Typert Remote owned by this plu
 6. Let the provider perform atomic publication and the sandbox check. Return the new opaque version to the Client. A stale version must be reported as a conflict and must not be retried as an unconditional overwrite.
 7. If the observation-policy plugin is present, integrate with its `fs/write-intent` / `fs/observed` contract without assuming it is installed: upstream documents it as optional and disabled in the shipped base composition. A missing policy listener must never downgrade a guarded write into an unguarded write.
 
-## Client behavior
+## Implemented Host save core (not yet a Remote endpoint)\n\n`src/host/save.ts` now provides `saveWorkspaceFile(ctx, session, request, signal)`. It rejects missing or unrecognized sandbox backend capability, missing Host Session identity, read-only policy, malformed or absolute paths, traversal segments, backslash ambiguity, final symlinks, non-regular files, and resolved targets outside the policy workspace root. It passes the exact Session policy to `ctx.fs.writeText` and always uses `createIfAbsent` or `replaceIfVersion`; it preserves stale-version, sandbox-denied, and cancellation outcomes. The function is deliberately not exposed to the Client until the generated Typert Remote can be built and loaded. Its tests use an injected fake DSH filesystem and are not a DSH integration test.\n\n## Client behavior
 
 - Keep unsaved text in the editor and show a clear dirty/saving/saved/conflict/error state.
 - Send only Session identity, workspace-relative path, text and the opaque version returned by the read/stat API. Never send a client-selected absolute root or sandbox mode.
@@ -31,7 +31,8 @@ The intended route is a generated Host-to-Client Typert Remote owned by this plu
 - The source tag `dsh-v0.4.0-rc.2` contains `@deepseek-ai/dsh-typert-protocol`, `@deepseek-ai/dsh-api-gateway`, `@deepseek-ai/dsh-api-remotes`, the Typert registry/loader and `dsh-fs-sandbox`. This is source-level evidence for that tag, not a runtime compatibility test. The repository's declared `>=0.4.0-alpha.0 <0.5.0` range is broader than the verified source tag and must not be described as fully supported.
 - The `dsh-v0.4.0-rc.2` filesystem contract types `writeText(target, content, expected?: FsWriteIntent, signal?, sandboxPolicy?)`; always supply `createIfAbsent` or `replaceIfVersion` even though the parameter is optional. DSH `v0.4.1-alpha.1` release notes announce a further `FsWriteOptions` API change, so do not claim this call signature works on that release without checking its exact source and adapting the adapter.
 - Add the generated Host `./typert` and Client `./remote` artifacts to package exports and wire the official build generation order. The current `npm run build` does not do this.
-- Add Host transaction tests for create-only, versioned replace, stale conflict, path traversal, final symlink, cross-Session access, read-only denial, workspace boundary denial, cancellation and policy-plugin-absent behavior.
+- Host core tests now cover sandbox-backend absence/unknown mode, missing Session identity, create-only, versioned replace, stale conflict, path traversal, absolute paths, backslash ambiguity, final symlink, resolved workspace escape, read-only denial, cancellation and propagation of DSH stale/sandbox errors. They use test doubles; actual DSH Host lookup and sandbox composition still require integration tests.
+- Still add real Typert Remote tests for cross-Session access and the complete runtime lookup/permission path.
 - Add Client tests for dirty-buffer preservation, conflict UX, Session switching and cancellation.
 - Run typecheck, build, tests and pack whitelist in CI, then validate the Remote and filesystem behavior in a real DSH 0.4.x installation.
 
