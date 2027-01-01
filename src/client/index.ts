@@ -1,7 +1,7 @@
 import{PLUGIN_ID,PROTOCOL_VERSION,RPC_CHANNEL}from'../shared/protocol.js';
 import{LayoutStateMachine}from'./state/layout.js';
 import{createEditor}from'./editor/adapter.js';
-import{ApprovalQueue,type PendingApproval}from'./approval.js';
+import{ApprovalQueue}from'./approval.js';
 import workbenchCss from'./styles/workbench.css';
 
 export const name=PLUGIN_ID;
@@ -11,7 +11,7 @@ export function apply(ctx:any):void{
  const state=new LayoutStateMachine();
  let approvalPanel:HTMLElement|undefined;
  const queue=new ApprovalQueue(()=>renderApprovals());
- const ensureApprovalPanel=(parent?:HTMLElement)=>{if(approvalPanel||typeof document==='undefined')return;const panel=document.createElement('section');panel.className='dsh-wb-approvals';panel.setAttribute('aria-live','polite');panel.setAttribute('aria-label','Pending approvals');panel.hidden=true;(document.body??parent)?.append(panel);approvalPanel=panel;};
+ const ensureApprovalPanel=(parent?:HTMLElement)=>{if(approvalPanel||typeof document==='undefined')return;if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}const panel=document.createElement('section');panel.className='dsh-wb-approvals';panel.setAttribute('aria-live','polite');panel.setAttribute('aria-label','Pending approvals');panel.hidden=true;(document.body??parent)?.append(panel);approvalPanel=panel;};
  const renderApprovals=()=>{
   if(!approvalPanel)return;
   approvalPanel.replaceChildren();
