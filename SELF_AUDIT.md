@@ -14,11 +14,11 @@
 - Client bundle build emits the DSH lazy-CJS factory registration shape `window.__ModuleLoader__.load({id, factory})`, with CodeMirror dependencies bundled.
 - Capability probing for workspace/tools/approval/shell; terminal and diagnostics downgrade modes.
 - `ctx.tools.guard()` monotonic final guard screens command-like arguments against hardGuardCommands and denies matching tool dispatches. It cannot grant permission or bypass the DSH sandbox.
-- Approval config downgrade: bypass is forced to manual unless `allowBypass=true`; absent approval service resolves to manual. The DSH approval service itself remains the authority for one-shot decisions.
+- Native DSH approval policy bridge: the Host calls `ctx.approval.setPolicy(agent, 'ask')` for currently listed agents and on the official `agent/created` serial lifecycle event (including startup/resume sources). `manual` and `auto-policy` conservatively map to native `ask`; dynamic risk-based `auto-policy` is not implemented. `bypass` is always forced to `manual`, even when `allowBypass=true`, because the documented DSH policy API only exposes `ask`/`never` and no supported bypass grant API. No answerer is fabricated; without a real answerer, DSH returns `unavailable` and denies.
 
 ## Important incomplete integrations
-- The actual DSH approval request waterfall is not yet paired with a Workbench human-answerer UI. The DSH native approval service is fail-closed on missing/unavailable answerers; this plugin does not fake an answerer or silently grant.
-- `auto-policy` is represented in resolved config but is not yet mapped to a specific DSH per-session policy/Auto-review provider. This requires the actual installed DSH composition and policy ownership.
+- The actual DSH `approval/request` waterfall is not yet paired with a Workbench human-answerer UI. The Host now sets native per-agent policy to `ask`, but until a trusted human answerer is implemented, DSH's missing-answerer result remains `unavailable` and denies. This is safe but not a complete interactive approval feature.
+- `auto-policy` currently maps conservatively to native `ask`; no risk-classification/Auto-review provider mapping exists yet.
 - The Client is currently a workbench shell, not the full Explorer/multi-tab save/rename/Diff/Git/terminal/Problems/session/Trajectory product.
 - Workspace and shell adapters are typed capability seams; concrete Dsh service methods must be bound after probing the installed 0.4.x runtime.
 - No actual LSP server is started. Diagnostics are a pluggable seam with static/disabled fallback.
