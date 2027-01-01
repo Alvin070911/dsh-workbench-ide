@@ -16,6 +16,23 @@ export class GuardedSaveError extends Error {
 type FsWriteIntent = NonNullable<Parameters<Context['fs']['writeText']>[2]>;
 type FsVersion = Extract<FsWriteIntent, { kind: 'replaceIfVersion' }>['version'];
 
+/** Text editor saves are intentionally bounded; binary files need a byte-oriented API. */
+export const MAX_GUARDED_SAVE_BYTES = 2 * 1024 * 1024;
+
+function isWellFormedUnicode(value: string): boolean {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+      index++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function fail(code: GuardedSaveCode, message: string): never {
   throw new GuardedSaveError(code, message);
 }
@@ -140,14 +157,36 @@ export async function saveWorkspaceFile(
   }
 
   const relativePath = validateRelativePath(request.path);
+  const pathParts = relativePath.split('/');
   if (typeof request.content !== 'string' || typeof request.expectedVersion !== 'string' && request.expectedVersion !== null) {
     return fail('FS_INVALID_PATH', 'The save request is malformed.');
+  }
+  if (!isWellFormedUnicode(request.content) || request.content.includes('\\0')) {
+    return fail('FS_INVALID_TEXT', 'The editor accepts well-formed UTF-8 text files only; binary content is not supported.');
+  }
+  if (new TextEncoder().encode(request.content).byteLength > MAX_GUARDED_SAVE_BYTES) {
+    return fail('FS_FILE_TOO_LARGE', `Text files larger than ${MAX_GUARDED_SAVE_BYTES} bytes cannot be saved by the editor.`);
   }
 
   try {
     signal?.throwIfAborted();
     const root = await fs.resolve(policy.workspaceRoot, signal ? { signal } : {});
+    signal?.throwIfAborted();
+    // Inspect every existing parent entry: lstat on the leaf alone does not detect
+    // an intermediate symlink. The sandbox backend still re-canonicalizes at write.
+    for (let index = 1; index < pathParts.length; index++) {
+      const parentPath = pathParts.slice(0, index).join('/');
+      const parentEntry = await fs.lstat(parentPath, { cwd: policy.workspaceRoot }, signal);
+      signal?.throwIfAborted();
+      if (parentEntry?.type === 'symlink') {
+        return fail('FS_SANDBOX_DENIED', 'Saving through an intermediate symbolic link is not permitted.');
+      }
+      if (parentEntry && parentEntry.type !== 'directory') {
+        return fail('FS_NOT_DIRECTORY', 'Every parent path segment must be a directory.');
+      }
+    }
     const pathEntry = await fs.lstat(relativePath, { cwd: policy.workspaceRoot }, signal);
+    signal?.throwIfAborted();
     if (pathEntry?.type === 'symlink') {
       return fail('FS_SANDBOX_DENIED', 'Saving through a symbolic link is not permitted.');
     }
@@ -158,11 +197,13 @@ export async function saveWorkspaceFile(
     const target = await fs.resolve(relativePath, signal
       ? { cwd: policy.workspaceRoot, signal }
       : { cwd: policy.workspaceRoot });
+    signal?.throwIfAborted();
     if (!fs.contains(root, target)) {
       return fail('FS_SANDBOX_DENIED', 'The target resolves outside the Session workspace.');
     }
 
     const current = await fs.stat(target, signal);
+    signal?.throwIfAborted();
     if (current && current.type !== 'file') {
       return fail('FS_NOT_REGULAR_FILE', 'Only regular files can be saved.');
     }
@@ -183,6 +224,25 @@ export async function saveWorkspaceFile(
       operation = 'update';
     }
 
+    // Resolve again immediately before publication so a policy change during path
+    // inspection cannot reuse the earlier writable decision. The sandbox backend
+    // remains the final enforcement point for the exact write operation.
+    let currentPolicy: ReturnType<Context['sandboxPolicy']['resolve']>;
+    try {
+      currentPolicy = sandboxPolicy.resolve({ session });
+    } catch {
+      return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy changed or became unavailable before saving.');
+    }
+    if (!currentPolicy || !['read-only', 'workspace-write', 'danger-full-access'].includes(currentPolicy.mode)) {
+      return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy could not be verified immediately before saving.');
+    }
+    if (currentPolicy.mode === 'read-only') {
+      return fail('FS_SANDBOX_DENIED', 'The Session became read-only before the save could be published.');
+    }
+    if (!currentPolicy.workspaceRoot || !sameWorkspaceRoot(currentPolicy.workspaceRoot, policy.workspaceRoot)) {
+      return fail('FS_STALE_VERSION', 'The Session workspace policy changed during the save; reopen the file.');
+    }
+    policy = currentPolicy;
     signal?.throwIfAborted();
     const result = await fs.writeText(target, request.content, expected, signal, policy);
     if (!result || typeof result.version !== 'string' || result.version.length === 0) {
@@ -199,6 +259,8 @@ export async function saveWorkspaceFile(
       throw new GuardedSaveError('FS_SANDBOX_DENIED', 'The DSH sandbox refused this write.', { cause: error });
     }
     if (code === 'FS_NOT_REGULAR_FILE') throw new GuardedSaveError('FS_NOT_REGULAR_FILE', 'The target is no longer a regular file.', { cause: error });
+    if (code === 'FS_NOT_DIRECTORY') throw new GuardedSaveError('FS_NOT_DIRECTORY', 'A parent path is no longer a directory.', { cause: error });
+    if (code === 'FS_INVALID_PATH') throw new GuardedSaveError('FS_INVALID_PATH', 'The filesystem rejected the workspace path.', { cause: error });
     if (code === 'FS_ABORTED' || signal?.aborted) throw error;
     throw new GuardedSaveError('FS_WRITE_FAILED', 'The guarded file write failed.', { cause: error });
   }
