@@ -7,6 +7,8 @@ export type GuardedSaveCode =
   | 'FS_WRITE_FAILED';
 
 export interface GuardedSaveRequest {
+  /** Expected absolute Session workspace root from the authoritative file read; Host only compares it. */
+  workspaceRoot: string;
   /** Workspace-relative POSIX path; absolute paths and traversal are never accepted. */
   path: string;
   content: string;
@@ -24,4 +26,6 @@ export interface GuardedSaveCapability {
   code?: GuardedSaveCode;
   reason?: string;
   mode?: 'read-only' | 'workspace-write' | 'danger-full-access';
+  /** Host-resolved workspace root; Client must match its read snapshot before editing. */
+  workspaceRoot?: string;
 }
