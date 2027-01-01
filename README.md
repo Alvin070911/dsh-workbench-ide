@@ -15,7 +15,7 @@
 
 ## 安全审批
 
-默认 `approvalMode: auto-policy`、`approvalUnavailableFallback: manual`、`allowBypass: false`。Host 通过正式 `ctx.approval.setPolicy(agent, 'ask')` 为现有及新建/恢复 Agent 设置会话策略；`manual` 与 `auto-policy` 当前均保守映射为原生 `ask`。`auto-policy` 的风险分级规则尚未实现。审批服务不可用或策略写入失败时不会授权；没有 answerer 时 DSH 原生结果为 `unavailable` 并拒绝操作。hard guard 仅初筛，命中由最终 guard 拒绝工具分发。当前文档化 DSH 策略只有 `ask`/`never`，没有可验证的 bypass 授权 API，因此即使 `allowBypass: true`，`bypass` 也强制降级为 `manual`。
+默认 `approvalMode: auto-policy`、`approvalUnavailableFallback: manual`、`allowBypass: false`。Host 对已有 Agent 使用 `ctx.approval.setPolicy(agent, 'ask')`，对 `agent/created` 中尚未开始首轮的 Agent 直接写入官方 `approval/policy` session event（等价于 DSH 导出的 `setApprovalPolicy` 初始化路径），避免产生虚假的用户消息；`manual` 与 `auto-policy` 当前均保守映射为原生 `ask`。`auto-policy` 的风险分级规则尚未实现。审批服务不可用或策略写入失败时不会授权；没有 answerer 时 DSH 原生结果为 `unavailable` 并拒绝操作。hard guard 仅初筛，命中由最终 guard 拒绝工具分发。当前文档化 DSH 策略只有 `ask`/`never`，没有可验证的 bypass 授权 API，因此即使 `allowBypass: true`，`bypass` 也强制降级为 `manual`。
 
 **重要限制：** Host 已按官方 DSH API 使用 `ctx.approval.setPolicy(agent, 'ask')`，并监听 `agent/created` 为新建/恢复 Agent 设置策略。但 `approval/request` 人工 answerer waterfall 尚未接入工作台 UI；在此之前没有 answerer 的请求会由 DSH 返回 `unavailable` 并拒绝。该实现尚未在真实 DSH 0.4.x 安装上验证。
 
