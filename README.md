@@ -13,14 +13,15 @@
 
 - Agent / IDE 模式状态机、布局状态和 Host/Client 协议握手。
 - Host 能力探测、原生审批策略桥接、Client 一次性审批卡片。
-- Session 工作区文件树、分页读取、当前目录筛选、刷新和目录展开状态。
+- Session 工作区文件树、分页读取、当前目录筛选、刷新、目录展开状态及递归工作区名称搜索。搜索只匹配文件/文件夹名称，不读取文件内容，并限制最多 200 个目录、5,000 个条目和 16 层深度。
 - CodeMirror 6 编辑器，按文件扩展名加载 JavaScript/TypeScript、JSON、HTML、CSS、Markdown、Python 语法；多标签分别保留未保存缓冲区。
 - Diff 审阅、撤销/重做、行号、行换行切换和字号调节；本机 IndexedDB 草稿备份默认关闭，用户启用后才在本地持久化，并按基础文件版本自动恢复或提示冲突恢复。
+- 工作区偏好按 Session ID + workspace root 隔离保存；支持恢复打开标签、活动文件、展开目录、编辑器字号/换行，以及 Explorer/Chat 面板宽度。提供 System/Light/Dark 主题与 English/简体中文主要控件标签切换。偏好不保存文件内容或凭据。
 - 保存仅通过生成式 Typert Remote；Host 使用 DSH Session lookup、`ctx.sandboxPolicy` 和 sandbox-enforcing `ctx.fs`。
 - 保存按钮只有在 Host 确认沙箱后端存在、Session 策略允许写入且文件版本可用时才会启用。否则文件保持只读。
 - 现有文件使用读取时获得的 opaque version 做乐观并发保护；Host 对新文件使用 `createIfAbsent`，对已有文件使用 `replaceIfVersion`。UI 通过 Host Remote 提供带版本守卫的新建文件、重命名和删除操作；目前不提供新建目录（锁定的 DSH FileSystem API 没有目录创建原语）。
-- Host 会检查中间路径段符号链接、写入前重新解析 Session 策略，并限制编辑器文本保存为最大 2 MiB 的合法 UTF-8（拒绝 NUL/非法 surrogate）；二进制文件不开放文本保存。
-- 仍未完成：Git 面板、完整交互式终端、Problems 面板、LSP 服务、Trajectory、目录创建、项目级全局搜索、布局持久化及完整 i18n/主题设置。
+- Host 会检查中间路径段符号链接、写入前重新解析 Session 策略，并限制编辑器文本保存为最大 2 MiB 的合法 UTF-8（拒绝 NUL/非法 surrogate）；二进制文件不开放文本保存。保存、重命名和删除在真正调用文件系统前均会重新验证 Session 策略，未知/只读策略及 workspace root 漂移一律拒绝。
+- 仍未完成：目录创建（固定 DSH FileSystem API 无 mkdir 原语）、项目级文件内容全文搜索、Git 面板、完整交互式终端、Problems 面板、LSP 服务、Trajectory，以及所有动态状态/错误消息的完整本地化。
 
 ## 安全保存链路
 
@@ -48,7 +49,7 @@ npm run pack:check
 
 Typert 生成脚本从固定的 DSH 源码 tag `dsh-v0.4.0-rc.2` 读取生成器，并在临时 workspace 中生成 Host `./typert` 与 Client `./remote`。协议与 Session lookup shim 只用于生成器分析；实际 Host/Client 运行时仍导入版本固定的 DSH 包。
 
-已验证的最近一次完整 CI（提交 `42fb747`）：Typecheck、Build、51/51 tests、Package whitelist 均通过。新增 IndexedDB 草稿和最终 UI 更新的最新提交仍需其对应 Actions 完整通过后才能作为最终 CI 证据。
+GitHub Actions 对 `main` 运行 Typecheck、Build、单元测试和 Package whitelist。请以本页 Actions 链接中与当前 `main` SHA 对应的最新完整成功运行作为验收证据；这些 CI 步骤不启动真实 DSH Host/Client profile。
 
 [查看 GitHub Actions](https://github.com/Alvin070911/dsh-workbench-ide/actions)
 
