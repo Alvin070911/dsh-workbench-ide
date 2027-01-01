@@ -14,7 +14,15 @@
       "types": "./dist/client/client/index.d.ts",
       "default": "./dist/client/index.js"
     },
-    "./cordis.patch.yml": "./cordis.patch.yml"
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./typert": {
+      "types": "./dist/host/typert.host.d.ts",
+      "default": "./dist/host/typert.host.js"
+    },
+    "./remote": {
+      "types": "./dist/client/typert.remote-client.d.ts",
+      "default": "./dist/client/typert.remote-client.js"
+    }
   },
   "files": [
     "dist/host/**",
@@ -25,17 +33,23 @@
     "LICENSE"
   ],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.host.json --noEmit",
+    "typecheck": "npm run generate:typert && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.host.json --noEmit",
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
-    "pack:check": "node scripts/pack-check.mjs"
+    "pack:check": "node scripts/pack-check.mjs",
+    "generate:typert": "node scripts/generate-typert.mjs"
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": ">=0.4.0-alpha.0 <0.5.0"
+    "dsh": ">=0.4.0-rc.2 <0.4.1-0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.0"
+    "@deepseek-ai/cordis": "^4.0.0",
+    "@deepseek-ai/dsh-api-gateway": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-api-session-controller": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-session": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-typert-loader": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.6",
@@ -50,13 +64,17 @@
     "@codemirror/search": "^6.5.10",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.38.6",
-    "codemirror": "^6.0.2"
+    "codemirror": "^6.0.2",
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.0",
     "@types/node": "^24.0.0",
     "esbuild": "^0.25.0",
-    "typescript": "^5.8.3"
+    "typescript": "6.0.3",
+    "@jridgewell/gen-mapping": "^0.3.13",
+    "@deepseek-ai/dsh-session": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
   },
   "dsh": {
     "manifestVersion": 1,
@@ -68,7 +86,10 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "platform": "web"
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-gateway"
+      ]
     }
   },
   "license": "MIT"
