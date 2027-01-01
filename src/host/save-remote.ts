@@ -17,7 +17,7 @@ export class WorkspaceSaveService extends TypertRemoteService {
   async save(
     session: Session,
     request: GuardedSaveRequest,
-    signal: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<GuardedSaveResult> {
     return saveWorkspaceFile(this.ctx, session, request, signal);
   }
