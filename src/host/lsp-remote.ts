@@ -19,15 +19,17 @@ export class WorkspaceLspService extends TypertRemoteService {
   async query(session: Session, request: WorkspaceLspQueryRequest, signal?: AbortSignal): Promise<WorkspaceLspQueryResult> {
     signal?.throwIfAborted();
     const ctx = this.ctx as Context & { lsp?: LspQueryServiceLike };
-    const rootPath = session.header.cwd;
-    if (typeof rootPath !== 'string' || !rootPath || request.workspaceRoot !== rootPath) {
-      throw new Error('The LSP request does not match the active Session workspace.');
-    }
-    if (!request || typeof request.filePath !== 'string' || !request.filePath
+    if (!request || typeof request !== 'object'
+      || typeof request.filePath !== 'string' || !request.filePath
       || !Number.isSafeInteger(request.position?.line) || request.position.line < 0
       || !Number.isSafeInteger(request.position?.character) || request.position.character < 0
       || !['goToDefinition', 'findReferences', 'goToImplementation', 'hover'].includes(request.operation)) {
       throw new Error('The LSP query is malformed.');
+    }
+    const policy = ctx.sandboxPolicy.resolve({ session });
+    const rootPath = policy?.workspaceRoot;
+    if (typeof rootPath !== 'string' || !rootPath || request.workspaceRoot !== rootPath) {
+      throw new Error('The LSP request does not match the active Session sandbox workspace.');
     }
     if (!ctx.lsp || typeof ctx.lsp.query !== 'function') {
       throw new Error('The DSH LSP capability is unavailable.');
