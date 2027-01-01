@@ -21,7 +21,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
  ctx.effect?.(()=>unmountSaveRemote);
  const state=new LayoutStateMachine();
  let approvalPanel:HTMLElement|undefined;
- let currentLocale:Locale='en';\n const queue=new ApprovalQueue(()=>renderApprovals());
+ let currentLocale:Locale='en';
+ const queue=new ApprovalQueue(()=>renderApprovals());
  const ensureApprovalPanel=(parent?:HTMLElement)=>{if(approvalPanel||typeof document==='undefined')return;if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}const panel=document.createElement('section');panel.className='dsh-wb-approvals';panel.setAttribute('aria-live','polite');panel.setAttribute('aria-label','Pending approvals');panel.hidden=true;(document.body??parent)?.append(panel);approvalPanel=panel;};
  const renderApprovals=()=>{
   if(!approvalPanel)return;
