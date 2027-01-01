@@ -18,3 +18,10 @@ export interface GuardedSaveResult {
   operation: 'create' | 'update';
   version: string;
 }
+
+export interface GuardedSaveCapability {
+  enabled: boolean;
+  code?: GuardedSaveCode;
+  reason?: string;
+  mode?: 'read-only' | 'workspace-write' | 'danger-full-access';
+}
