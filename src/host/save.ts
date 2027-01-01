@@ -162,7 +162,7 @@ export async function saveWorkspaceFile(
   if (typeof request.content !== 'string' || typeof request.expectedVersion !== 'string' && request.expectedVersion !== null) {
     return fail('FS_INVALID_PATH', 'The save request is malformed.');
   }
-  if (!isWellFormedUnicode(request.content) || request.content.includes('\\0')) {
+  if (!isWellFormedUnicode(request.content) || request.content.includes(String.fromCharCode(0))) {
     return fail('FS_INVALID_TEXT', 'The editor accepts well-formed UTF-8 text files only; binary content is not supported.');
   }
   if (new TextEncoder().encode(request.content).byteLength > MAX_GUARDED_SAVE_BYTES) {
