@@ -5,7 +5,8 @@ import {isHardGuardCommand,resolveApprovalMode} from '../shared/approval-rules.j
 import {applyCapabilityDowngrades,probeCapabilities,type HostContextLike} from './adapter.js';
 import {ApprovalAdapter} from './approval.js';
 import {WorkspaceSaveService} from './save-remote.js';
-import {WorkspaceLspService} from './lsp-remote.js';\nimport {WorkspaceGitService} from './git-remote.js';
+import {WorkspaceLspService} from './lsp-remote.js';
+import {WorkspaceGitService} from './git-remote.js';
 export{PLUGIN_ID,RPC_CHANNEL,PROTOCOL_VERSION};export const name=PLUGIN_ID;export const inject=['connection','webServer','fs','sandboxPolicy'];
 const defaults:ResolvedConfig={defaultMode:'ide',restoreLayoutSnapshot:true,approvalMode:'auto-policy',approvalUnavailableFallback:'manual',allowBypass:false,editorEngine:'auto',inlineCompletionEnabled:false,terminal:{enabled:true,mode:'managed-shell',effectiveMode:'readonly-log'},diagnostics:{enabled:true,preferLsp:true,effectiveMode:'static'},locale:'auto',showNativeViewFallback:true};
 export function resolveConfig(input:WorkbenchConfig,approvalAvailable:boolean,caps:ReturnType<typeof probeCapabilities>){const r=resolveApprovalMode(input,approvalAvailable);const config:ResolvedConfig={...defaults,...input,approvalMode:r.mode,approvalUnavailableFallback:'manual',allowBypass:input.allowBypass===true,terminal:{...defaults.terminal,...input.terminal,effectiveMode:caps.terminalMode},diagnostics:{...defaults.diagnostics,...input.diagnostics,effectiveMode:caps.diagnosticsMode}};return{config:applyCapabilityDowngrades(config,caps),warnings:r.warnings};}
