@@ -65,7 +65,7 @@ try {
   writeFileSync(join(protocolRoot, 'package.json'), JSON.stringify({
     name: '@deepseek-ai/dsh-typert-protocol',
     type: 'module',
-    exports: { '.': { types: './src/index.ts', default: './src/index.ts' }, './types': { types: './src/types.ts', default: './src/types.ts' } },
+    exports: { '.': { types: './src/index.ts', default: './src/index.ts' } },
   }, null, 2) + '\n');
 
   // Compile-time identity shim only. Runtime Host and Client bundles import the real,
@@ -104,7 +104,7 @@ export declare function Remote(exportName: string): RemoteDecorator;
   writeFileSync(join(sessionRoot, 'package.json'), JSON.stringify({
     name: '@deepseek-ai/dsh-session',
     type: 'module',
-    exports: { '.': './src/index.ts' },
+    exports: { '.': { types: './src/index.ts', default: './src/index.ts' }, './types': { types: './src/types.ts', default: './src/types.ts' } },
   }, null, 2) + '\n');
   // Compile-time lookup projection only. The runtime package remains DSH's real
   // dsh-session module; this workspace registration lets Typert resolve the
