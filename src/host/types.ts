@@ -68,3 +68,14 @@ export interface WorkspaceLspQueryRequest {
 export type WorkspaceLspQueryResult =
   | { kind: 'locations'; locations: readonly { uri: string; range: { start: LspPosition; end: LspPosition } }[]; resolvedWorkspaceUri: string }
   | { kind: 'hover'; hover: { contents: string; range?: { start: LspPosition; end: LspPosition } } | null };
+
+
+export interface WorkspaceGitSnapshot {
+  available: boolean;
+  isRepository: boolean;
+  branch: string;
+  status: string;
+  diff: string;
+  stagedDiff: string;
+  truncated: boolean;
+}
