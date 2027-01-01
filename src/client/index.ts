@@ -117,7 +117,7 @@ export async function apply(ctx:any):Promise<void>{
   };
   const renderFileContent=()=>{
    editor.replaceChildren();
-   const pre=document.createElement('pre');pre.className='dsh-wb-file-content';pre.textContent=loadedText;editor.append(pre);
+   const pre=document.createElement('textarea');pre.className='dsh-wb-file-content';pre.setAttribute('aria-label','File editor');pre.spellcheck=false;pre.value=loadedText;pre.readOnly=!(atEof&&!!loadedVersion);pre.addEventListener('input',()=>saveCoordinator.edit(pre.value));editor.append(pre);
    if(!atEof&&selectedFile){const more=document.createElement('button');more.type='button';more.textContent='Load next 200 lines';more.addEventListener('click',()=>void openFile(selectedFile!,true));editor.append(more);}
   };
   const renderTree=()=>{
@@ -146,13 +146,14 @@ export async function apply(ctx:any):Promise<void>{
    draw(workspaceRoot,0);
   };
   const activateSession=(id:string|undefined)=>{
+   if(id!==activeSessionId&&!mayLeaveFile()){sessionSelect.value=activeSessionId??'';return;}
    generation++;abortRequests();activeSessionId=id;selectedFile=undefined;loadedText='';expanded.clear();listings.clear();tree.replaceChildren();filePath.textContent='Select a file';
    const row=id?ctx.sessions.list.getSnapshot().byId[id]:undefined;
    workspaceRoot=typeof row?.cwd==='string'&&row.cwd.length?row.cwd:undefined;
    if(!id){showError('No sessions available.');return;}
    if(!workspaceRoot){showError('This session has no working directory.');return;}
    showError(workspaceRoot);void loadDirectory(workspaceRoot,id,generation);
-   editor.innerHTML='<pre class="dsh-wb-file-content">Select a file from the workspace.</pre>';
+   editor.innerHTML='<textarea class="dsh-wb-file-content" aria-label="File editor" spellcheck="false" readonly>Select a file from the workspace.</textarea>';saveButton.disabled=true;saveState.textContent='Open a file to edit';
   };
   const renderSessions=()=>{
    const snapshot=ctx.sessions.list.getSnapshot();
@@ -168,7 +169,7 @@ export async function apply(ctx:any):Promise<void>{
   renderSessions();
   const stopSessions=ctx.sessions.list.subscribe(renderSessions);
   ctx.effect?.(()=>()=>{stopSessions();abortRequests();});
-  const editorStatus=root.querySelector<HTMLElement>('.dsh-wb-save-state');if(editorStatus)editorStatus.title='The official DSH workspaceFiles Remote is read-only; no guarded file-write Remote is currently available.';
+  saveState.title='Guarded writes use the Host-resolved DSH Session, sandbox policy, and optimistic filesystem version.';
  };
  const slots=ctx.slots;
  if(slots?.register){const dispose=slots.register('workbench.main',mount);if(typeof dispose==='function')ctx.effect?.(()=>{dispose();});}
