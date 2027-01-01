@@ -65,7 +65,7 @@ try {
   writeFileSync(join(protocolRoot, 'package.json'), JSON.stringify({
     name: '@deepseek-ai/dsh-typert-protocol',
     type: 'module',
-    exports: { '.': './src/index.ts' },
+    exports: { '.': './src/index.ts', './types': './src/types.ts' },
   }, null, 2) + '\n');
 
   // Compile-time identity shim only. Runtime Host and Client bundles import the real,
@@ -110,9 +110,11 @@ export declare function Remote(exportName: string): RemoteDecorator;
   // dsh-session module; this workspace registration lets Typert resolve the
   // Session -> SessionId lookup without treating an npm dependency as a package
   // in its analyzed workspace.
+  writeFileSync(join(sessionRoot, 'src', 'types.ts'), 'export type SessionId = string;\\n');
   writeFileSync(join(sessionRoot, 'src', 'index.ts'), `
 import type { TypertLookup } from '@deepseek-ai/dsh-typert-protocol';
-export type SessionId = string;
+import type { SessionId } from './types.ts';
+export type { SessionId } from './types.ts';
 export interface Session { readonly id: SessionId }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertLookupMap {
