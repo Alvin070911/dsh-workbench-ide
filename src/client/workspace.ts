@@ -69,7 +69,7 @@ export function sameWorkspaceRoot(left: string, right: string): boolean {
   const leftWindows = isWindows(left);
   const rightWindows = isWindows(right);
   if (leftWindows !== rightWindows || !left || !right) return false;
-  const normalize = (value: string) => value.replace(/\\/gu, '/').replace(/\\/+$/u, '');
+  const normalize = (value: string) => value.replace(/\\/gu, '/').replace(/[\\/]+$/u, '');
   const a = normalize(left);
   const b = normalize(right);
   return leftWindows ? a.toLowerCase() === b.toLowerCase() : a === b;
