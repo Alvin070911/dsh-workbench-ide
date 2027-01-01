@@ -1,0 +1,41 @@
+# Self-audit / 自检报告
+
+## Repository state
+- Target branch: `main` (all implementation commits are directly on main).
+- Package: `dsh-workbench-ide@0.1.0-alpha.1`.
+- DSH compatible range: `>=0.4.0-alpha.0 <0.5.0`; no 0.4.x version is claimed as tested.
+- Tested DSH versions: none yet. Node engine declaration is copied from the upstream target baseline and must be checked on the installation machine.
+
+## Implemented in this initial scaffold
+- Cordis Host entry with `apply(ctx, config)`, lifecycle-bound cleanup through `ctx.effect`.
+- Client manifest via `dsh.client.platform=web` and `exports["./client"]`.
+- Fixed protocol constants and handshake response containing the resolved configuration, capabilities, compatibility boolean and warnings.
+- Authenticated exact WebServer route at `/dsh-workbench-ide/v1`; Client uses same-origin POST.
+- Client bundle build emits the DSH lazy-CJS factory registration shape `window.__ModuleLoader__.load({id, factory})`, with CodeMirror dependencies bundled.
+- Capability probing for workspace/tools/approval/shell; terminal and diagnostics downgrade modes.
+- `ctx.tools.guard()` monotonic final guard screens command-like arguments against hardGuardCommands and denies matching tool dispatches. It cannot grant permission or bypass the DSH sandbox.
+- Approval config downgrade: bypass is forced to manual unless `allowBypass=true`; absent approval service resolves to manual. The DSH approval service itself remains the authority for one-shot decisions.
+
+## Important incomplete integrations
+- The actual DSH approval request waterfall is not yet paired with a Workbench human-answerer UI. The DSH native approval service is fail-closed on missing/unavailable answerers; this plugin does not fake an answerer or silently grant.
+- `auto-policy` is represented in resolved config but is not yet mapped to a specific DSH per-session policy/Auto-review provider. This requires the actual installed DSH composition and policy ownership.
+- The Client is currently a workbench shell, not the full Explorer/multi-tab save/rename/Diff/Git/terminal/Problems/session/Trajectory product.
+- Workspace and shell adapters are typed capability seams; concrete Dsh service methods must be bound after probing the installed 0.4.x runtime.
+- No actual LSP server is started. Diagnostics are a pluggable seam with static/disabled fallback.
+
+## Test evidence
+- Local targeted TypeScript compilation of Host/shared/layout modules: PASS.
+- Local targeted approval, hard-guard, bypass downgrade, unavailable-approval fallback, layout snapshot and handshake-version checks: PASS.
+- Full `npm install`: NOT completed in the execution environment (network/dependency installation timed out).
+- Full `npm run typecheck`: BLOCKED because CodeMirror packages were not installed; after adding explicit listener typing, remaining diagnostics were unresolved CodeMirror module imports.
+- `npm run build`, `npm test`, `npm run pack:check`: NOT VERIFIED; build dependencies were not installed and the current runtime is Node 22.16.0, below the declared Node engine range.
+- GitHub Actions checks: no status records were reported for the latest commit at time of audit.
+
+## DSH schema evidence
+- Client entry: upstream Client Modules documentation states that a browser package declares `dsh.client.platform: "web"` and exports `"./client"`; the bundle is registered as a lazy CJS factory using `window.__ModuleLoader__.load({id, factory})`.
+- Approval: upstream DSH approval reference documents `ctx.approval.request()`, closed outcomes and `approval/request` waterfall; tools reference documents `ctx.tools.guard()` as a monotonic final pre-dispatch denial.
+- Web route: upstream WebServer reference documents exact route registration via `ctx.webServer.register({kind:"exact", path, handler})`, with the authenticated Peer passed to the handler.
+- Sources: https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/client-modules ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/approval ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/tools ; https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/web-server
+
+## Release gate
+Do not describe this initial scaffold as production-ready until a real DSH 0.4.x installation validates Host loading, Client lazy-CJS materialization, route trust, approval answerer integration, and all four npm commands.
