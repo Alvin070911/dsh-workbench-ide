@@ -170,13 +170,14 @@ export async function saveWorkspaceFile(
   } catch (error) {
     if (error instanceof GuardedSaveError) throw error;
     const code = errorCode(error);
-    if (code === 'FS_STALE_VERSION' || code === 'FS_NOT_OBSERVED') {
+    if (code === 'FS_STALE_VERSION' || code === 'FS_NOT_OBSERVED' || code === 'FS_ALREADY_EXISTS' || (code === 'FS_NOT_FOUND' && request.expectedVersion !== null)) {
       throw new GuardedSaveError('FS_STALE_VERSION', 'The file changed before the save could be published.', { cause: error });
     }
-    if (code === 'FS_SANDBOX_DENIED') {
+    if (code === 'FS_SANDBOX_DENIED' || code === 'FS_PERMISSION_DENIED') {
       throw new GuardedSaveError('FS_SANDBOX_DENIED', 'The DSH sandbox refused this write.', { cause: error });
     }
-    if (signal?.aborted) throw error;
+    if (code === 'FS_NOT_REGULAR_FILE') throw new GuardedSaveError('FS_NOT_REGULAR_FILE', 'The target is no longer a regular file.', { cause: error });
+    if (code === 'FS_ABORTED' || signal?.aborted) throw error;
     throw new GuardedSaveError('FS_WRITE_FAILED', 'The guarded file write failed.', { cause: error });
   }
 }
