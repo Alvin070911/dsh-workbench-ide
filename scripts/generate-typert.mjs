@@ -49,6 +49,7 @@ try {
   const manifest = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8'));
   manifest.exports = {
     '.': { types: './src/index.ts', default: './src/index.ts' },
+    './types': { types: './src/host/types.ts', default: './src/host/types.ts' },
     './typert': { types: './lib/typert.host.d.ts', default: './lib/typert.host.js' },
     './remote': { types: './lib/typert.remote-client.d.ts', default: './lib/typert.remote-client.js' },
   };
