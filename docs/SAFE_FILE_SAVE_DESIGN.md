@@ -1,39 +1,102 @@
-# Guarded workspace save design / 安全文件保存设计
+# Guarded Workspace Save Design and Implementation
 
-Status: Client transaction model and a fail-closed Host save core are implemented and unit-tested. The Host core is not yet exposed through a Typert Remote, the Client is not wired to it, and the UI remains read-only. Do not enable Save until the Remote generation, Session lookup, runtime composition, and end-to-end gates pass.
+## Status
 
-## Decision
+P0 guarded-save implementation is present in `main`. The TypeScript contract, Typert generation, build, unit tests, and package whitelist pass in CI.
 
-The existing `workspaceFiles` API remains read-only. The editor must not call it for mutation, and the Host must not write with Node `fs`, a raw HTTP endpoint, or an unguarded `ctx.fs.writeText`.
+**Not yet accepted as DSH runtime integration:** this repository's CI does not launch a complete DeepSeek Harness Host + Client profile. The first real DSH install must still verify Host Typert loading, Client Remote mounting, Session lookup resolution, and the active `dsh-fs-sandbox` backend.
 
-The intended route is a generated Host-to-Client Typert Remote owned by this plugin. DSH's Remote cookbook requires a Host Cordis service extending `TypertRemoteService`, `@Remote` methods, generated Host `./typert` and Client `./remote` artifacts, and a Client namespace injection. The current standalone esbuild pipeline does not generate those artifacts, and the current manifest does not declare the Typert protocol/toolchain. Do not fake this with a hand-written `ctx.remote` namespace or a second custom HTTP endpoint.
+The implementation is pinned to DSH source tag `dsh-v0.4.0-rc.2`; do not widen the declared compatibility range without testing each DSH API revision.
 
-## Required Host-side transaction
+## Architecture
 
-1. Resolve the requested Session through the DSH Session lookup binding. Never trust a caller-supplied cwd, workspace root, or host path.
-2. Resolve the path against that Session's current workspace root, and reject paths outside the Explorer workspace. Inspect the final path with `ctx.fs.lstat` before resolving so a final symlink cannot silently redirect an editor save.
-3. Require the DSH sandbox-enforcing filesystem capability. `dsh-fs-sandbox` is a distinct backend from `dsh-fs-local`; its documented `sandboxMode` fact and composition identity must be checked, and the per-call policy must still be passed. A plain `fs-local` provider ignores the per-call sandbox policy; the presence of `ctx.fs.writeText` alone is not proof of confinement.
-4. Resolve the per-call policy with `ctx.sandboxPolicy.resolve({ session })`. Pass that exact policy to the filesystem mutation. A `read-only` policy must fail; `workspace-write` must remain constrained to the Session root; any wider mode must come only from DSH's own session policy. Never infer a wider policy from Client input.
-5. Use an optimistic version guard. For an existing file, require the version captured by the Client and call `writeText` with `{ kind: 'replaceIfVersion', version }`. For a new file, use `{ kind: 'createIfAbsent' }`. Never omit `expected`, because omission is an unconditional create-or-overwrite.
-6. Let the provider perform atomic publication and the sandbox check. Return the new opaque version to the Client. A stale version must be reported as a conflict and must not be retried as an unconditional overwrite.
-7. If the observation-policy plugin is present, integrate with its `fs/write-intent` / `fs/observed` contract without assuming it is installed: upstream documents it as optional and disabled in the shipped base composition. A missing policy listener must never downgrade a guarded write into an unguarded write.
+- Read path: Client uses the official read-only `remote:workspaceFiles` API.
+- Write path: a generated Typert Remote namespace named `workspaceSave`.
+- Host service: `WorkspaceSaveService`, registered through Cordis and described by generated `./typert`.
+- Client contribution: generated `./remote`, mounted through `ctx.remote.$mount(TYPERT_REMOTE)`.
+- Public Remote payload types live at the package's non-root `./types` type subpath.
+- Session identity: the Remote method accepts DSH `Session` as a Typert lookup. The Gateway resolves the actual Session on Host; Client-supplied cwd/root is never authoritative.
 
-## Implemented Host save core (not yet a Remote endpoint)\n\n`src/host/save.ts` now provides `saveWorkspaceFile(ctx, session, request, signal)`. It rejects missing or unrecognized sandbox backend capability, missing Host Session identity, read-only policy, malformed or absolute paths, traversal segments, backslash ambiguity, final symlinks, non-regular files, and resolved targets outside the policy workspace root. It passes the exact Session policy to `ctx.fs.writeText` and always uses `createIfAbsent` or `replaceIfVersion`; it preserves stale-version, sandbox-denied, and cancellation outcomes. The function is deliberately not exposed to the Client until the generated Typert Remote can be built and loaded. Its tests use an injected fake DSH filesystem and are not a DSH integration test.\n\n## Client behavior
+## Generator pipeline
 
-- Keep unsaved text in the editor and show a clear dirty/saving/saved/conflict/error state.
-- Send only Session identity, workspace-relative path, text and the opaque version returned by the read/stat API. Never send a client-selected absolute root or sandbox mode.
-- On `FS_STALE_VERSION`, preserve the user's buffer and offer reload/compare; do not overwrite the newer file.
-- On `FS_SANDBOX_DENIED`, show the active DSH mode and keep the buffer dirty.
-- Abort on Session switch or editor disposal. Cancellation before atomic publication must not publish; after a successful publication, refresh the file version before another save.
+`scripts/generate-typert.mjs`:
 
-## Compatibility and release gates
+1. Clones only the pinned DSH source tag with sparse checkout.
+2. Loads the upstream TypeScript generator source through `tsx`.
+3. Creates a temporary workspace with the plugin package, DSH Typert protocol shim, and Session lookup type shim.
+4. Runs `WorkspaceTypertGenerator` and emits Host `./typert` and Client `./remote` artifacts into `dist`.
+5. Removes the temporary workspace.
 
-- The source tag `dsh-v0.4.0-rc.2` contains `@deepseek-ai/dsh-typert-protocol`, `@deepseek-ai/dsh-api-gateway`, `@deepseek-ai/dsh-api-remotes`, the Typert registry/loader and `dsh-fs-sandbox`. This is source-level evidence for that tag, not a runtime compatibility test. The repository's declared `>=0.4.0-alpha.0 <0.5.0` range is broader than the verified source tag and must not be described as fully supported.
-- The `dsh-v0.4.0-rc.2` filesystem contract types `writeText(target, content, expected?: FsWriteIntent, signal?, sandboxPolicy?)`; always supply `createIfAbsent` or `replaceIfVersion` even though the parameter is optional. DSH `v0.4.1-alpha.1` release notes announce a further `FsWriteOptions` API change, so do not claim this call signature works on that release without checking its exact source and adapting the adapter.
-- Add the generated Host `./typert` and Client `./remote` artifacts to package exports and wire the official build generation order. The current `npm run build` does not do this.
-- Host core tests now cover sandbox-backend absence/unknown mode, missing Session identity, create-only, versioned replace, stale conflict, path traversal, absolute paths, backslash ambiguity, final symlink, resolved workspace escape, read-only denial, cancellation and propagation of DSH stale/sandbox errors. They use test doubles; actual DSH Host lookup and sandbox composition still require integration tests.
-- Still add real Typert Remote tests for cross-Session access and the complete runtime lookup/permission path.
-- Add Client tests for dirty-buffer preservation, conflict UX, Session switching and cancellation.
-- Run typecheck, build, tests and pack whitelist in CI, then validate the Remote and filesystem behavior in a real DSH 0.4.x installation.
+The protocol and Session shims are compile-time generator inputs only. Runtime code imports the real DSH packages. The Session lookup shim exposes `SessionId` from the public `@deepseek-ai/dsh-session/types` subpath, matching the DSH public type boundary.
 
-Until all gates pass, saving remains disabled and the Explorer remains explicitly read-only.
+## Capability probe and fail-closed behavior
+
+Before enabling the editor, Client calls `workspaceSave.probe(sessionId, signal)`. Host checks:
+
+- `ctx.fs` exists and reports one of the documented DSH sandbox modes.
+- `ctx.sandboxPolicy` is available.
+- The Session identity was resolved by the Host lookup.
+- The current Session policy is valid and is not `read-only`.
+- The policy has an absolute workspace root.
+
+If any check fails, the Client leaves the textarea read-only and disables Save. This is a capability check, not a permanent authorization: every actual save resolves the current Session policy again.
+
+The Host requires the sandbox-enforcing filesystem backend. Plain `dsh-fs-local` does not enforce the per-call sandbox policy and must not be treated as safe for writes. Missing or unknown backend mode fails closed.
+
+## Save transaction
+
+1. Client reads a complete file through `workspaceFiles.read()`, retaining the returned opaque version token.
+2. Client converts the selected absolute path into a workspace-relative POSIX path.
+3. Client edits a local buffer. The `SaveCoordinator` serializes saves, snapshots the submitted content, and keeps newer edits dirty while a prior snapshot is in flight.
+4. Client sends Session ID, relative path, content, and expected version through the generated Remote.
+5. Host re-resolves the Session policy and validates the request.
+6. Host rejects absolute paths, NUL bytes, backslash ambiguity, empty/dot/traversal segments, final symlinks, non-regular files, and targets outside the canonical Session workspace.
+7. Host checks current file state and calls DSH `ctx.fs.writeText()`:
+   - missing file + null expected version: `createIfAbsent`;
+   - existing file + matching opaque version: `replaceIfVersion`.
+8. Host passes the resolved per-call sandbox policy to `writeText`. The sandbox backend revalidates the target before publishing.
+9. Client stores the new version and becomes clean only if the buffer still matches the submitted snapshot. Stale-version conflicts preserve the user's text.
+
+## Client behavior
+
+- Save button and Ctrl/Cmd+S shortcut.
+- Save enabled only after a complete read and successful Host capability probe.
+- States: empty, clean, dirty, saving, conflict, error.
+- Session/file navigation asks before discarding dirty, saving, conflicted, or failed buffers.
+- Cancel/navigation invalidates stale responses; the save coordinator does not apply old Session results to the new document.
+- Current editor is a native textarea. CodeMirror 6 integration is a later P2 task.
+
+## Tests in CI
+
+Current automated coverage includes:
+
+- sandbox backend missing/unknown mode fails closed;
+- read-only Session policy denied;
+- invalid Session identity denied;
+- workspace-relative path conversion, including Windows separators;
+- absolute/traversal/NUL/backslash path rejection;
+- final symlink and non-regular file rejection;
+- canonical workspace containment;
+- create-only and replace-if-version semantics;
+- stale version conflict;
+- cancellation and dirty-buffer preservation;
+- editing while a save is in flight;
+- clearing/discarding a buffer on navigation;
+- stale Session response isolation.
+
+These are deterministic unit tests with fake DSH context/filesystem adapters. They do not replace a real DSH profile integration test.
+
+## Required real-runtime acceptance
+
+Run against a DSH `0.4.0-rc.2` profile with API Gateway, Typert loader, Session Controller, `dsh-fs-sandbox`, and sandbox policy enabled:
+
+1. Confirm Host loads generated `./typert` and Client mounts generated `./remote`.
+2. Confirm the Session lookup resolves the actual Session and rejects an unrelated Session.
+3. Save an existing file and confirm the version advances.
+4. Attempt a second write with the stale version and confirm it is rejected without losing Client text.
+5. Confirm read-only policy and missing sandbox backend keep the editor read-only.
+6. Test path traversal, final and intermediate symlinks, and workspace escape.
+7. Cancel an in-flight save and switch Sessions; confirm no stale UI update.
+8. Confirm process restart and reconnect behavior.
+
+Do not enable broader compatibility or remove fail-closed checks until these tests pass on the target DSH runtime.
