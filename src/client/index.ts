@@ -176,7 +176,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    renderTabs();saveWorkspacePreferences();
   };
   const hasUnsaved=()=>[...coordinators.values()].some(coordinator=>['dirty','saving','conflict','error'].includes(coordinator.state.status));
-  const abortRequests=()=>{for(const controller of requests)controller.abort();requests.clear();readController?.abort();readController=undefined;workspaceSearchController?.abort();workspaceSearchController=undefined;workspaceSearchGeneration++;};
+  const abortRequests=()=>{for(const controller of requests)controller.abort();requests.clear();readController?.abort();readController=undefined;workspaceSearchController?.abort();workspaceSearchController=undefined;workspaceSearchGeneration++;tree.removeAttribute('aria-busy');workspaceSearchButton.disabled=false;};
   const track=()=>{const controller=new AbortController();requests.add(controller);return controller;};
   const showError=(message:string)=>{treeStatus.textContent=message;};
   const renderDiff=()=>{
