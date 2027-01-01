@@ -529,3 +529,48 @@ test('local draft identity is isolated by Session, workspace and path', () => {
   assert.notEqual(first, localDraftKey('session-a', '/workspace-other', 'src/app.ts'));
   assert.notEqual(first, localDraftKey('session-a', '/workspace', 'src/other.ts'));
 });
+
+for (const nextPolicy of [
+  { mode: 'future-mode', workspaceRoot: '/workspace' },
+  { mode: 'read-only', workspaceRoot: '/workspace' },
+  { mode: 'workspace-write', workspaceRoot: '/other-workspace' },
+]) {
+  test('guarded rename fails closed when the Session policy changes before move', async () => {
+    const files = new Map([['/workspace/a.txt', { type: 'file', version: 'v1' }]]);
+    const { ctx } = saveContext({ files });
+    let calls = 0;
+    ctx.sandboxPolicy.resolve = ({ session }) => {
+      assert.equal(session.id, 'session-1');
+      calls++;
+      return calls === 1 ? { mode: 'workspace-write', workspaceRoot: '/workspace' } : nextPolicy;
+    };
+    await assert.rejects(
+      renameWorkspaceFile(ctx, { id: 'session-1' }, {
+        workspaceRoot: '/workspace', path: 'a.txt', destinationPath: 'b.txt', expectedVersion: 'v1',
+      }),
+      error => error.code === (nextPolicy.mode === 'workspace-write' ? 'FS_STALE_VERSION' : 'FS_SANDBOX_DENIED'),
+    );
+    assert.equal(files.has('/workspace/a.txt'), true);
+    assert.equal(files.has('/workspace/b.txt'), false);
+    assert.equal(calls, 2);
+  });
+
+  test('guarded delete fails closed when the Session policy changes before unlink', async () => {
+    const files = new Map([['/workspace/a.txt', { type: 'file', version: 'v1' }]]);
+    const { ctx } = saveContext({ files });
+    let calls = 0;
+    ctx.sandboxPolicy.resolve = ({ session }) => {
+      assert.equal(session.id, 'session-1');
+      calls++;
+      return calls === 1 ? { mode: 'workspace-write', workspaceRoot: '/workspace' } : nextPolicy;
+    };
+    await assert.rejects(
+      deleteWorkspaceFile(ctx, { id: 'session-1' }, {
+        workspaceRoot: '/workspace', path: 'a.txt', expectedVersion: 'v1',
+      }),
+      error => error.code === (nextPolicy.mode === 'workspace-write' ? 'FS_STALE_VERSION' : 'FS_SANDBOX_DENIED'),
+    );
+    assert.equal(files.has('/workspace/a.txt'), true);
+    assert.equal(calls, 2);
+  });
+}
