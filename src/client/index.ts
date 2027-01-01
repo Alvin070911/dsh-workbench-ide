@@ -3,7 +3,7 @@ import{TYPERT_REMOTE}from'dsh-workbench-ide/remote';
 import{SaveCoordinator}from'./save.js';
 import{LayoutStateMachine}from'./state/layout.js';
 import{ApprovalQueue}from'./approval.js';
-import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,workspaceRelativePath,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
+import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,sameWorkspaceRoot,workspaceRelativePath,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
 import workbenchCss from'./styles/workbench.css';
 
 export const name=PLUGIN_ID;
@@ -61,7 +61,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const editor=root.querySelector<HTMLElement>('.dsh-wb-editor')!;
   const saveButton=root.querySelector<HTMLButtonElement>('.dsh-wb-save')!;
   const saveState=root.querySelector<HTMLElement>('.dsh-wb-save-state')!;
-  const saveCoordinator=new SaveCoordinator({save:async(request,signal)=>unwrapRemote(await ctx.remote.workspaceSave.save(request.sessionId,{path:request.path,content:request.content,expectedVersion:request.expectedVersion},signal))},state=>{
+  const saveCoordinator=new SaveCoordinator({save:async(request,signal)=>unwrapRemote(await ctx.remote.workspaceSave.save(request.sessionId,{workspaceRoot:request.workspaceRoot,path:request.path,content:request.content,expectedVersion:request.expectedVersion},signal))},state=>{
    saveButton.disabled=state.status!=='dirty'&&state.status!=='error';
    saveState.textContent=state.status==='empty'?'Open a file to edit':state.status==='clean'?'Saved':state.status==='dirty'?'Unsaved changes':state.status==='saving'?'Saving…':state.status==='conflict'?'Conflict · reload before saving':'Save failed: '+state.message;
   });
@@ -119,8 +119,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
      try{
       const capability=unwrapRemote<{enabled:boolean;reason?:string}>(await ctx.remote.workspaceSave.probe(sessionId,controller.signal));
       if(controller.signal.aborted||token!==generation||selectedFile!==path)return;
-      if(!capability.enabled){saveButton.disabled=true;saveState.textContent=capability.reason??'Safe editing is unavailable for this Session.';if(editorInput)editorInput.readOnly=true;return;}
-      saveCoordinator.load({sessionId,path:workspaceRelativePath(workspaceRoot,path),content:loadedText,version:loadedVersion});
+      if(!capability.enabled||!capability.workspaceRoot||!sameWorkspaceRoot(capability.workspaceRoot,workspaceRoot)){saveButton.disabled=true;saveState.textContent=!capability.enabled?(capability.reason??'Safe editing is unavailable for this Session.'):'The Session workspace changed; reopen the file before editing.';if(editorInput)editorInput.readOnly=true;return;}
+      saveCoordinator.load({sessionId,workspaceRoot:capability.workspaceRoot,path:workspaceRelativePath(workspaceRoot,path),content:loadedText,version:loadedVersion});
       if(editorInput)editorInput.readOnly=false;
      }catch(capabilityError){
       if(controller.signal.aborted||token!==generation)return;
