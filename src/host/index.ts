@@ -18,7 +18,7 @@ export function apply(ctx:HostContextLike,raw:WorkbenchConfig={}):void{const cap
      res.statusCode=200;res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify(response));
    }catch{res.statusCode=400;res.end('invalid handshake');}
  }});
- if(typeof dispose==='function')ctx.effect?.(dispose);ctx.effect?.(()=>approval.disconnect());// DSH ToolGuard is a monotonic final denial hook, after pre-execute/approval and before tool dispatch.
+ if(typeof dispose==='function')ctx.effect?.(()=>dispose);ctx.effect?.(()=>()=>approval.disconnect());// DSH ToolGuard is a monotonic final denial hook, after pre-execute/approval and before tool dispatch.
  const tools=ctx.tools as {guard?:(guard:(exec:{name:string;arguments:unknown})=>string|undefined)=>()=>void}|undefined;
  const removeGuard=tools?.guard?.(exec=>{
    const candidates:string[]=[];
@@ -32,5 +32,5 @@ export function apply(ctx:HostContextLike,raw:WorkbenchConfig={}):void{const cap
    if(candidates.some(command=>isHardGuardCommand(command,raw.hardGuardCommands)))return 'Blocked by dsh-workbench-ide hardGuardCommands. Manual intervention is required; the tool was not dispatched.';
    return undefined;
  });
- if(typeof removeGuard==='function')ctx.effect?.(removeGuard);}
+ if(typeof removeGuard==='function')ctx.effect?.(()=>removeGuard);}
 export default apply;
