@@ -120,11 +120,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   }
 }
 `);
-  writeFileSync(join(sessionRoot, 'tsconfig.json'), JSON.stringify({
-    compilerOptions: { ...compilerOptions, composite: true, noEmit: true },
-    include: ['src/**/*.ts'],
-  }, null, 2) + '\\n');
-
   const compilerOptions = {
     target: 'ES2024',
     module: 'NodeNext',
