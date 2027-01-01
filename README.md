@@ -11,13 +11,13 @@
 
 ## 功能与边界
 
-当前工程实现 Agent/IDE 模式状态机、布局快照、CodeMirror 6 构建配置、Host 能力探测、审批规则与降级、终端/诊断适配器、协议握手及工作台 UI 骨架。多会话、Trajectory、Git/Diff、LSP 启动和完整终端交互为后续集成项，不宣称已经全部实现。Inline Completion 默认关闭；Monaco 不打包。
+当前工程实现 Agent/IDE 模式状态机、布局快照、CodeMirror 6 构建配置、Host 能力探测、原生审批策略桥接、终端/诊断适配器、协议握手及工作台 UI 骨架。多会话、Trajectory、Git/Diff、LSP Provider 启动和完整终端 UI 为后续集成项，不宣称已经全部实现。Inline Completion 默认关闭；Monaco 不打包。\n\n工作区只读访问适配 DSH `ctx.workspaceFiles` 的 `scopeOf/list/read/stat`，按 Session scope 操作。插件不直接调用无守卫文件写入；保存/编辑必须经 DSH `ctx.fs` 策略事件和沙箱执行管线。终端适配 DSH `ctx.terminalController` 的 `openForAgent/readScreen/attach/close`，不使用不受 Agent 沙箱约束的用户 shell `create`。这些服务的实机 Remote 路由与请求结构仍待目标 DSH 0.4.x 验证。
 
 ## 安全审批
 
 默认 `approvalMode: auto-policy`、`approvalUnavailableFallback: manual`、`allowBypass: false`。Host 通过正式 `ctx.approval.setPolicy(agent, 'ask')` 为现有及新建/恢复 Agent 设置会话策略；`manual` 与 `auto-policy` 当前均保守映射为原生 `ask`。`auto-policy` 的风险分级规则尚未实现。审批服务不可用或策略写入失败时不会授权；没有 answerer 时 DSH 原生结果为 `unavailable` 并拒绝操作。hard guard 仅初筛，命中由最终 guard 拒绝工具分发。当前文档化 DSH 策略只有 `ask`/`never`，没有可验证的 bypass 授权 API，因此即使 `allowBypass: true`，`bypass` 也强制降级为 `manual`。
 
-**重要限制：** 正式审批 hook 的准确服务名和签名必须按目标 DSH 安装版本探测。本版不会伪造 hook；未确认时 fail-closed，因此不能声称已经接入所有 0.4.x 审批实现。
+**重要限制：** Host 已按官方 DSH API 使用 `ctx.approval.setPolicy(agent, 'ask')`，并监听 `agent/created` 为新建/恢复 Agent 设置策略。但 `approval/request` 人工 answerer waterfall 尚未接入工作台 UI；在此之前没有 answerer 的请求会由 DSH 返回 `unavailable` 并拒绝。该实现尚未在真实 DSH 0.4.x 安装上验证。
 
 ## 开发与校验
 
@@ -39,7 +39,7 @@ CLI 示例以本机 `dsh plugin --help`、`dsh web --help` 为准。可用 `dsh 
 
 已实现：协议、配置解析、bypass 降级、审批不可用 fail-closed、hard guard、能力探测、终端/诊断降级、布局状态机、CodeMirror 依赖及 bundle 构建、npm pack 白名单脚本。
 
-尚未验证：真实 DSH 0.4.x 加载、connection RPC 签名、正式审批 hook、Workbench Slot 名称、workspace/shell API 签名、真实 PTY、LSP 启动、完整多会话/Trajectory/Git/Diff UI。所有 npm 命令必须在目标 Node/npm 环境运行后才能标记通过。
+尚未验证：真实 DSH 0.4.x 加载、connection RPC 签名、正式审批 hook、Workbench Slot 名称、workspaceFiles/terminalController Remote 路由与请求结构、受管终端实机运行、LSP Provider 启动、完整多会话/Trajectory/Git/Diff UI。所有 npm 命令必须在目标 Node/npm 环境运行后才能标记通过。
 
 Client 入口依据：官方 Client Modules 文档要求 `dsh.client`（`platform: web`）与 `exports["./client"]`；没有增加未经证实的入口字段。
 
