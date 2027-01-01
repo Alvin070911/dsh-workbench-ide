@@ -86,9 +86,7 @@ export const messages={
     originalCurrent:'原始版本 → 当前版本',
     loadNext:'加载接下来的 200 行',
     draftStorageUnavailable:'本地草稿存储不可用：',
-    safeEditingUnavailable:'安全编辑不可用：',
     fileReadFailed:'读取失败',
-    createFailed:'创建失败：',
     destinationPartial:'目标文件已创建，但原文件仍然存在：',
     clearDraftsFailed:'无法清除本地草稿：',
     guardedWriteHint:'受保护的写入由 Host 解析 DSH Session、沙箱策略和文件版本校验。'
@@ -180,9 +178,7 @@ export const messages={
     originalCurrent:'Original → Current',
     loadNext:'Load next 200 lines',
     draftStorageUnavailable:'Local draft storage unavailable: ',
-    safeEditingUnavailable:'Safe editing unavailable: ',
     fileReadFailed:'Read failed',
-    createFailed:'Create failed: ',
     destinationPartial:'Destination created, but the original file remains: ',
     clearDraftsFailed:'Unable to clear local drafts: ',
     guardedWriteHint:'Guarded writes use the Host-resolved DSH Session, sandbox policy, and optimistic filesystem version.'
