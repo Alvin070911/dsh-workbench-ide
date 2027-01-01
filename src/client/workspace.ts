@@ -154,3 +154,158 @@ export async function searchWorkspaceNames(
   matches.sort((a, b) => a.relativePath.localeCompare(b.relativePath, undefined, { numeric: true, sensitivity: 'base' }));
   return { matches, directoriesVisited: visited.size, entriesVisited, truncated };
 }
+
+
+export interface WorkspaceContentMatch {
+  path: string;
+  relativePath: string;
+  line: number;
+  preview: string;
+}
+export interface WorkspaceContentSearchResult {
+  matches: WorkspaceContentMatch[];
+  directoriesVisited: number;
+  entriesVisited: number;
+  filesRead: number;
+  bytesRead: number;
+  truncated: boolean;
+}
+export interface WorkspaceContentSearchLimits {
+  maxDirectories?: number;
+  maxEntries?: number;
+  maxDepth?: number;
+  maxFiles?: number;
+  maxFileBytes?: number;
+  maxTotalBytes?: number;
+  maxMatches?: number;
+}
+
+/**
+ * Bounded text search using only caller-provided DSH workspace list/read
+ * operations. It skips known-large and binary files and treats malformed or
+ * non-progressing page streams as incomplete rather than looping forever.
+ */
+export async function searchWorkspaceContent(
+  workspaceRoot: string,
+  query: string,
+  list: (path: string, signal?: AbortSignal) => Promise<WorkspaceListing>,
+  read: (path: string, offset: number, limit: number, signal?: AbortSignal) => Promise<WorkspacePage>,
+  signal?: AbortSignal,
+  limits: WorkspaceContentSearchLimits = {},
+): Promise<WorkspaceContentSearchResult> {
+  const needle = query.trim().toLocaleLowerCase();
+  const empty = (): WorkspaceContentSearchResult => ({
+    matches: [], directoriesVisited: 0, entriesVisited: 0, filesRead: 0, bytesRead: 0, truncated: false,
+  });
+  if (!workspaceRoot || !needle) return empty();
+  const cap = (value: number | undefined, fallback: number, maximum: number) =>
+    Math.max(1, Math.min(maximum, Math.floor(value ?? fallback)));
+  const maxDirectories = cap(limits.maxDirectories, 200, 2000);
+  const maxEntries = cap(limits.maxEntries, 5000, 50000);
+  const maxDepth = Math.max(0, Math.min(64, Math.floor(limits.maxDepth ?? 16)));
+  const maxFiles = cap(limits.maxFiles, 100, 2000);
+  const maxFileBytes = cap(limits.maxFileBytes, 1024 * 1024, 8 * 1024 * 1024);
+  const maxTotalBytes = cap(limits.maxTotalBytes, 5 * 1024 * 1024, 32 * 1024 * 1024);
+  const maxMatches = cap(limits.maxMatches, 200, 2000);
+  const pending: Array<{ path: string; depth: number }> = [{ path: workspaceRoot, depth: 0 }];
+  const visited = new Set<string>();
+  const files: Array<{ path: string; relativePath: string; size?: number }> = [];
+  const matches: WorkspaceContentMatch[] = [];
+  let entriesVisited = 0;
+  let filesRead = 0;
+  let bytesRead = 0;
+  let truncated = false;
+  const root = workspaceRoot.replace(/[\\\\/]+$/u, '');
+
+  while (pending.length && visited.size < maxDirectories && entriesVisited < maxEntries) {
+    signal?.throwIfAborted();
+    const current = pending.shift()!;
+    if (visited.has(current.path) || current.depth > maxDepth) continue;
+    visited.add(current.path);
+    const listing = await list(current.path, signal);
+    signal?.throwIfAborted();
+    if (listing.truncated) truncated = true;
+    for (let index = 0; index < listing.entries.length; index++) {
+      signal?.throwIfAborted();
+      const entry = listing.entries[index];
+      if (!entry) continue;
+      entriesVisited++;
+      const path = childPath(current.path, entry.name);
+      const relativePath = path.slice(root.length).replace(/^[\\\\/]/u, '');
+      if (entry.type === 'directory') {
+        if (current.depth < maxDepth) pending.push({ path, depth: current.depth + 1 });
+        else truncated = true;
+      } else if (entry.type === 'file') {
+        files.push({ path, relativePath, size: entry.size });
+      }
+      if (entriesVisited >= maxEntries) {
+        if (index < listing.entries.length - 1) truncated = true;
+        break;
+      }
+    }
+  }
+  if (pending.length) truncated = true;
+
+  for (const file of files) {
+    signal?.throwIfAborted();
+    if (filesRead >= maxFiles || matches.length >= maxMatches || bytesRead >= maxTotalBytes) {
+      truncated = true;
+      break;
+    }
+    if (typeof file.size === 'number' && file.size > maxFileBytes) {
+      truncated = true;
+      continue;
+    }
+    filesRead++;
+    let offset = 0;
+    let fileBytes = 0;
+    let version: string | undefined;
+    let content = '';
+    let eof = false;
+    while (!eof) {
+      signal?.throwIfAborted();
+      const page = await read(file.path, offset, 200, signal);
+      signal?.throwIfAborted();
+      if (!Number.isSafeInteger(page.offset) || page.offset !== offset ||
+          !Number.isSafeInteger(page.lines) || page.lines < 0 ||
+          (!page.eof && page.lines === 0)) {
+        truncated = true;
+        break;
+      }
+      if (typeof page.version === 'string') {
+        if (version && version !== page.version) { truncated = true; break; }
+        version = page.version;
+      }
+      const pageBytes = new TextEncoder().encode(page.text).byteLength;
+      if (page.text.includes(String.fromCharCode(0))) break;
+      if (fileBytes + pageBytes > maxFileBytes || bytesRead + pageBytes > maxTotalBytes) {
+        truncated = true;
+        break;
+      }
+      content += page.text;
+      fileBytes += pageBytes;
+      bytesRead += pageBytes;
+      eof = page.eof;
+      const nextOffset = page.offset + page.lines;
+      if (!eof && nextOffset <= offset) { truncated = true; break; }
+      offset = nextOffset;
+    }
+    if (!eof) {
+      if (fileBytes > 0 || file.size === undefined || file.size <= maxFileBytes) truncated = true;
+      continue;
+    }
+    const lines = content.split(/\\r?\\n/u);
+    for (let index = 0; index < lines.length; index++) {
+      if (lines[index].toLocaleLowerCase().includes(needle)) {
+        matches.push({
+          path: file.path,
+          relativePath: file.relativePath,
+          line: index + 1,
+          preview: lines[index].trim().slice(0, 240),
+        });
+        if (matches.length >= maxMatches) { truncated = true; break; }
+      }
+    }
+  }
+  return { matches, directoriesVisited: visited.size, entriesVisited, filesRead, bytesRead, truncated };
+}
