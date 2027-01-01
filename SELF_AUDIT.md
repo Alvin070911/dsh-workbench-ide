@@ -24,8 +24,8 @@
 - Existing Explorer directory expansion and lazy pagination retained.
 
 ### Remaining P2/P3 work
-- Guarded Host APIs and UI for create/rename/delete; do not implement these using direct Node filesystem calls or guessed DSH APIs.
-- Durable local draft/autorecovery (requires explicit data-retention design), project-wide search, layout persistence, full preferences/i18n/theme.
+- New file, rename and delete are implemented through guarded Host APIs and the pinned DSH `writeText`/`moveFile`/`deleteFile` contracts. Directory creation is unavailable because the pinned DSH `FileSystem` exposes no directory-creation primitive; no Node filesystem bypass is used.
+- Opt-in IndexedDB local drafts and stale-draft restore are implemented; project-wide search, layout persistence and full preferences/i18n/theme remain.
 - Git, managed Terminal, Problems, LSP, Trajectory and broader Session controls.
 
 ### Verification boundary
