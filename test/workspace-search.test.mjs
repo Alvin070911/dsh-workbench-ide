@@ -71,3 +71,21 @@ test('workspace name search does not mark an exactly exhausted directory cap as 
   assert.equal(result.truncated, false);
   assert.equal(result.matches.length, 1);
 });
+
+test('workspace name search does not mark an exactly exhausted entry cap as truncated', async () => {
+  const result = await searchWorkspaceNames('/workspace', 'match', async () => listing([
+    { name: 'match.txt', type: 'file' },
+  ]), undefined, { maxDirectories: 10, maxEntries: 1, maxDepth: 4 });
+  assert.equal(result.entriesVisited, 1);
+  assert.equal(result.matches.length, 1);
+  assert.equal(result.truncated, false);
+});
+
+test('workspace name search marks entry-cap overflow as truncated', async () => {
+  const result = await searchWorkspaceNames('/workspace', 'match', async () => listing([
+    { name: 'match.txt', type: 'file' },
+    { name: 'other.txt', type: 'file' },
+  ]), undefined, { maxDirectories: 10, maxEntries: 1, maxDepth: 4 });
+  assert.equal(result.entriesVisited, 1);
+  assert.equal(result.truncated, true);
+});
