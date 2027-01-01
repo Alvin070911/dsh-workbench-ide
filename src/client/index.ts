@@ -82,6 +82,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let terminalResizeObserver:ResizeObserver|undefined;
   let terminalDataSubscription:{dispose():void}|undefined;
   let terminalGestureAt=Number.NEGATIVE_INFINITY;
+  let terminalGestureAbort:AbortController|undefined;
   let terminalInstanceCounter=0;
   const terminalInstances=new Map<string,number>();
   const showBottomPanel=(tab:'terminal'|'problems'|'lsp'|'git')=>{
@@ -91,7 +92,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(tab==='terminal'&&!terminalView)startTerminal();
   };
   const stopTerminalView=()=>{
-   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalRevision=0;
+   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalGestureAbort?.abort();terminalGestureAbort=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalRevision=0;
   };
   const renderTerminal=()=>{
    if(!terminalView)return;
@@ -119,7 +120,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     const emulator=new Terminal({cursorBlink:true,convertEol:false,scrollback:5000,fontSize:13,fontFamily:'ui-monospace, SFMono-Regular, Consolas, monospace',theme:{background:'#0d1117',foreground:'#e6edf3',cursor:'#e6edf3',selectionBackground:'#264f78'}});
     const fit=new FitAddon();emulator.loadAddon(fit);terminalScreen.replaceChildren();emulator.open(terminalScreen);terminalEmulator=emulator;terminalFit=fit;
     const markGesture=()=>{terminalGestureAt=performance.now();};
-    for(const type of ['keydown','beforeinput','paste','compositionend','drop','mousedown','touchstart'])terminalScreen.addEventListener(type,markGesture,{capture:true,passive:true});
+    terminalGestureAbort=new AbortController();
+    for(const type of ['keydown','beforeinput','paste','compositionend','drop','mousedown','touchstart'])terminalScreen.addEventListener(type,markGesture,{capture:true,passive:true,signal:terminalGestureAbort.signal});
     terminalDataSubscription=emulator.onData(data=>{const typed=performance.now()-terminalGestureAt<250&&!['\\x1b[I','\\x1b[O'].includes(data);terminalView?.write(data,typed);});
     const resize=()=>{if(!terminalFit||!terminalEmulator||terminalScreen.clientWidth===0||terminalScreen.clientHeight===0)return;try{terminalFit.fit();terminalView?.resize(terminalEmulator.cols,terminalEmulator.rows);}catch{/* The panel may be between hidden and visible layout states. */}};
     terminalResizeObserver=new ResizeObserver(resize);terminalResizeObserver.observe(terminalScreen);requestAnimationFrame(resize);
