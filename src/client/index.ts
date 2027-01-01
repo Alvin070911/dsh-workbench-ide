@@ -1,6 +1,8 @@
 import{PLUGIN_ID,PROTOCOL_VERSION,RPC_CHANNEL}from'../shared/protocol.js';
 import{TYPERT_REMOTE}from'dsh-workbench-ide/remote';
-import{SaveCoordinator}from'./save.js';
+import{SaveCoordinator,type SaveState}from'./save.js';
+import{createEditor}from'./editor/adapter.js';
+import{diffLines}from'./editor/diff.js';
 import{LayoutStateMachine}from'./state/layout.js';
 import{ApprovalQueue}from'./approval.js';
 import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,sameWorkspaceRoot,workspaceRelativePath,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
@@ -76,7 +78,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let selectedFile:string|undefined;
   let activeKey:string|undefined;
   let loadedText='';
-  let loadedVersion:string|undefined;
+  let loadedVersion:string|null|undefined;
   let nextOffset=0;
   let atEof=true;
   let generation=0;
