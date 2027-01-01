@@ -256,7 +256,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    workspaceSearchController?.abort();
    const controller=new AbortController();workspaceSearchController=controller;
    const token=++workspaceSearchGeneration;const sessionId=activeSessionId;const rootPath=workspaceRoot;
-   tree.replaceChildren();showError('Searching workspace file and folder names…');
+   tree.replaceChildren();tree.setAttribute('aria-busy','true');workspaceSearchButton.disabled=true;showError('Searching workspace file and folder names…');
    try{
     const result=await findWorkspaceNames(rootPath,query,async(path,signal)=>unwrapRemote<WorkspaceListing>(await ctx.remote.workspaceFiles.list(sessionId,{path},signal)),controller.signal);
     if(controller.signal.aborted||token!==workspaceSearchGeneration||sessionId!==activeSessionId)return;
@@ -265,7 +265,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     showError('Found '+result.matches.length+' name matches'+(result.truncated?' (search limit reached; results may be incomplete).':'.'));
     if(!result.matches.length){const empty=document.createElement('div');empty.className='dsh-wb-tree-message';empty.textContent='No matching file or folder names.';tree.append(empty);}
    }catch(error){if(!controller.signal.aborted&&token===workspaceSearchGeneration)showError('Workspace search failed: '+(error instanceof Error?error.message:String(error)));}
-   finally{if(workspaceSearchController===controller)workspaceSearchController=undefined;}
+   finally{if(workspaceSearchController===controller){workspaceSearchController=undefined;tree.removeAttribute('aria-busy');workspaceSearchButton.disabled=false;}}
   };
   const showActiveTab=()=>{
    const coordinator=activeCoordinator();
@@ -471,6 +471,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   explorerWidthSelect.addEventListener('input',()=>{preferences={...preferences,explorerWidth:Number(explorerWidthSelect.value)};applyLayout();saveWorkspacePreferences();});
   chatWidthSelect.addEventListener('input',()=>{preferences={...preferences,chatWidth:Number(chatWidthSelect.value)};applyLayout();saveWorkspacePreferences();});
   workspaceSearchButton.addEventListener('click',()=>void searchWorkspaceNames());
+  treeSearch.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();void searchWorkspaceNames();}});
   refreshButton.addEventListener('click',()=>{if(!activeSessionId||!workspaceRoot)return;listings.clear();void loadDirectory(workspaceRoot,activeSessionId,generation);for(const path of expanded)void loadDirectory(path,activeSessionId,generation);});
   sessionSelect.addEventListener('change',()=>activateSession(sessionSelect.value||undefined));
   updateRestoreDraftButton();
