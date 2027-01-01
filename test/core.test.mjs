@@ -360,7 +360,9 @@ test('guarded save maps a file disappearing inside the filesystem write to a con
 
 import { diffLines } from '../dist/client/client/editor/diff.js';
 test('CodeMirror diff marks additions and deletions while preserving common lines', () => {
-  assert.deepEqual(diffLines('one\\ntwo\\nthree', 'one\\nTWO\\nthree'), [
+  const before = ['one', 'two', 'three'].join(String.fromCharCode(10));
+  const after = ['one', 'TWO', 'three'].join(String.fromCharCode(10));
+  assert.deepEqual(diffLines(before, after), [
     { kind: 'same', text: 'one' },
     { kind: 'removed', text: 'two' },
     { kind: 'added', text: 'TWO' },
@@ -368,7 +370,9 @@ test('CodeMirror diff marks additions and deletions while preserving common line
   ]);
 });
 test('large diffs use a bounded prefix/suffix fallback', () => {
-  assert.deepEqual(diffLines('head\\nold\\ntail', 'head\\nnew\\ntail', 1), [
+  const before = ['head', 'old', 'tail'].join(String.fromCharCode(10));
+  const after = ['head', 'new', 'tail'].join(String.fromCharCode(10));
+  assert.deepEqual(diffLines(before, after, 1), [
     { kind: 'same', text: 'head' },
     { kind: 'removed', text: 'old' },
     { kind: 'added', text: 'new' },
