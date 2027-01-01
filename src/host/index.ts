@@ -21,11 +21,11 @@ export function apply(ctx:HostContextLike,raw:WorkbenchConfig={}):void{const cap
  if(typeof dispose==='function')ctx.effect?.(()=>dispose);
  // DSH approval policy is per-session. Both manual and auto-policy conservatively map to native 'ask'.
  // 'bypass' is downgraded by resolveApprovalMode until a documented native bypass capability exists.
- const applyNativePolicy=(agent:unknown)=>{const service=ctx.approval as {setPolicy?:(agent:unknown,policy:'ask'|'never')=>void}|undefined;if(typeof service?.setPolicy!=='function')return false;return new ApprovalAdapter(service as {setPolicy:(agent:unknown,policy:'ask'|'never')=>void},raw).applyToAgent(agent);};
+ const getApprovalAdapter=()=>{const service=ctx.approval as {setPolicy?:(agent:unknown,policy:'ask'|'never')=>void}|undefined;if(typeof service?.setPolicy!=='function')return undefined;return new ApprovalAdapter(service as {setPolicy:(agent:unknown,policy:'ask'|'never')=>void},raw);};
  const agents=ctx.agents as {list?:()=>unknown[]}|undefined;
- for(const agent of agents?.list?.()??[])applyNativePolicy(agent);
+ for(const agent of agents?.list?.()??[])getApprovalAdapter()?.applyToAgent(agent);
  const eventContext=ctx as HostContextLike&{on?:(event:'agent/created',listener:(payload:{agent:unknown})=>void)=>unknown};
- const stopCreated=eventContext.on?.('agent/created',payload=>applyNativePolicy(payload.agent));
+ const stopCreated=eventContext.on?.('agent/created',payload=>{getApprovalAdapter()?.initializeAgent(payload.agent);});
  if(typeof stopCreated==='function')ctx.effect?.(()=>stopCreated as ()=>void);
  // DSH ToolGuard is a monotonic final denial hook, after pre-execute/approval and before tool dispatch.
  const tools=ctx.tools as {guard?:(guard:(exec:{name:string;arguments:unknown})=>string|undefined)=>()=>void}|undefined;
