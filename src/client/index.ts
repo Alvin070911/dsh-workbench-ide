@@ -3,6 +3,7 @@ import{TYPERT_REMOTE}from'dsh-workbench-ide/remote';
 import{SaveCoordinator,type SaveState}from'./save.js';
 import{createEditor}from'./editor/adapter.js';
 import{diffLines}from'./editor/diff.js';
+import{LocalDraftStore,localDraftKey,type LocalDraft}from'./editor/drafts.js';
 import{LayoutStateMachine}from'./state/layout.js';
 import{ApprovalQueue}from'./approval.js';
 import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,sameWorkspaceRoot,workspaceRelativePath,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
@@ -49,7 +50,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
 
  const mount=(root:HTMLElement)=>{
   if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}
-  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><button type="button" data-editor-action="new-file" title="Create a guarded workspace file">New</button><button type="button" data-editor-action="rename" title="Rename the clean active file">Rename</button><button type="button" data-editor-action="delete" title="Delete the clean active file">Delete</button><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
+  root.innerHTML=`<section class="dsh-wb" data-mode="ide"><header><strong>DSH Workbench IDE</strong><nav><button data-mode="agent">Agent</button><button data-mode="ide">IDE</button></nav></header><div class="dsh-wb-body"><aside class="dsh-wb-explorer"><div class="dsh-wb-explorer-head"><strong>Explorer</strong><select aria-label="Session"></select><button class="dsh-wb-refresh" type="button" title="Refresh workspace">↻</button></div><input class="dsh-wb-tree-search" type="search" aria-label="Filter current directory" placeholder="Filter current directory…"><div class="dsh-wb-tree-status" aria-live="polite">Choose a session.</div><div class="dsh-wb-tree" role="tree"></div></aside><main><div class="dsh-wb-tabs" role="tablist" aria-label="Open files"></div><div class="dsh-wb-file-toolbar"><span class="dsh-wb-file-path">Select a file</span><div class="dsh-wb-editor-actions"><label class="dsh-wb-drafts-toggle"><input type="checkbox" class="dsh-wb-drafts-enabled">Local drafts</label><button type="button" data-editor-action="restore-draft" hidden>Restore draft</button><button type="button" data-editor-action="new-file" title="Create a guarded workspace file">New</button><button type="button" data-editor-action="rename" title="Rename the clean active file">Rename</button><button type="button" data-editor-action="delete" title="Delete the clean active file">Delete</button><button type="button" data-editor-action="undo" title="Undo">Undo</button><button type="button" data-editor-action="redo" title="Redo">Redo</button><button type="button" data-editor-action="wrap" title="Toggle line wrapping">Wrap</button><button type="button" data-editor-action="font-down" title="Decrease font size">A−</button><button type="button" data-editor-action="font-up" title="Increase font size">A+</button><button type="button" data-editor-action="diff" title="Show text diff">Diff</button><button class="dsh-wb-save" type="button" disabled>Save</button></div><span class="dsh-wb-save-state">Open a file to edit</span></div><div class="dsh-wb-editor"><div class="dsh-wb-editor-placeholder">Select a file from the workspace.</div></div></main><aside class="dsh-wb-chat">Chat</aside></div><footer><button>Terminal</button><button>Problems</button><span class="dsh-wb-status">Connecting…</span></footer></section>`;
   ensureApprovalPanel(root);renderApprovals();
   root.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button=>button.addEventListener('click',()=>{const mode=button.dataset.mode as 'agent'|'ide';state.switch(mode,{mode:state.currentMode,explorerWidth:240,chatWidth:320,bottomHeight:180,openTabs:tabPaths,activeFile:selectedFile??null,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.mode=mode;}));
   const status=root.querySelector<HTMLElement>('.dsh-wb-status')!;
@@ -67,12 +68,20 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const saveButton=root.querySelector<HTMLButtonElement>('.dsh-wb-save')!;
   const saveState=root.querySelector<HTMLElement>('.dsh-wb-save-state')!;
   const editorAction=(name:string)=>root.querySelector<HTMLButtonElement>(`[data-editor-action="${name}"]`)!;
+  const draftToggle=root.querySelector<HTMLInputElement>('.dsh-wb-drafts-enabled')!;
+  const restoreDraftButton=editorAction('restore-draft');
   const absoluteFromRelative=(relative:string)=>relative.split('/').reduce((base,part)=>childPath(base,part),workspaceRoot!);
   const refreshWorkspace=()=>{if(!activeSessionId||!workspaceRoot)return;listings.clear();expanded.clear();void loadDirectory(workspaceRoot,activeSessionId,generation);};
   const requests=new Set<AbortController>();
   const expanded=new Set<string>();
   const listings=new Map<string,{loading:boolean;value?:WorkspaceListing;error?:string}>();
   const coordinators=new Map<string,SaveCoordinator>();
+  const draftStore=new LocalDraftStore();
+  const hydratingDraftKeys=new Set<string>();
+  const staleDrafts=new Map<string,LocalDraft>();
+  let draftsEnabled=false;
+  try{draftsEnabled=localStorage.getItem('dsh-workbench-ide:local-drafts')==='enabled';}catch{}
+  draftToggle.checked=draftsEnabled;
   const originalContent=new Map<string,string>();
   const tabPaths:string[]=[];
   let activeSessionId:string|undefined;
@@ -95,6 +104,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const tabKey=(sessionId:string,path:string)=>JSON.stringify([sessionId,path]);
   let openFile:(path:string,append?:boolean)=>Promise<void>=async()=>undefined;
   const activeCoordinator=()=>activeKey?coordinators.get(activeKey):undefined;
+  const updateRestoreDraftButton=()=>{const draft=activeKey?staleDrafts.get(activeKey):undefined;restoreDraftButton.hidden=!draft;restoreDraftButton.disabled=!draft;};
   const updateSaveState=(value:SaveState)=>{
    saveButton.disabled=value.status!=='dirty'&&value.status!=='error';
    saveState.textContent=value.status==='empty'?'Open a file to edit':value.status==='clean'?'Saved':value.status==='dirty'?'Unsaved changes':value.status==='saving'?'Saving…':value.status==='conflict'?'Conflict · reload before saving':'Save failed: '+value.message;
@@ -102,8 +112,16 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   const makeCoordinator=(key:string)=>{
    const coordinator=new SaveCoordinator({save:async(saveRequest,signal)=>unwrapRemote(await ctx.remote.workspaceSave.save(saveRequest.sessionId,{workspaceRoot:saveRequest.workspaceRoot,path:saveRequest.path,content:saveRequest.content,expectedVersion:saveRequest.expectedVersion},signal))},value=>{
-    if(value.status==='clean')originalContent.set(key,value.document.content);
-    if(activeKey===key)updateSaveState(value);
+    if(value.status!=='empty'){
+     const document=value.document;
+     if(value.status==='clean'){
+      originalContent.set(key,document.content);
+      if(draftsEnabled&&!hydratingDraftKeys.has(key))void draftStore.delete(localDraftKey(document.sessionId,document.workspaceRoot,document.path)).catch(()=>undefined);
+     }else if(draftsEnabled){
+      void draftStore.put({key:localDraftKey(document.sessionId,document.workspaceRoot,document.path),sessionId:document.sessionId,workspaceRoot:document.workspaceRoot,path:document.path,content:document.content,version:document.version,updatedAt:Date.now()}).catch(error=>{if(activeKey===key)saveState.textContent='Local draft backup failed: '+(error instanceof Error?error.message:String(error));});
+     }
+    }
+    if(activeKey===key){updateSaveState(value);updateRestoreDraftButton();}
     renderTabs();
    });
    coordinators.set(key,coordinator);
@@ -131,10 +149,11 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    const key=tabKey(activeSessionId,path);
    const coordinator=coordinators.get(key);
    if(coordinator&&['dirty','saving','conflict','error'].includes(coordinator.state.status)&&!window.confirm('Discard unsaved changes in '+path+'?'))return;
-   coordinator?.dispose();coordinators.delete(key);originalContent.delete(key);
+   coordinator?.dispose();coordinators.delete(key);originalContent.delete(key);staleDrafts.delete(key);
+   if(coordinator&&coordinator.state.status!=='empty')void draftStore.delete(localDraftKey(coordinator.state.document.sessionId,coordinator.state.document.workspaceRoot,coordinator.state.document.path)).catch(()=>undefined);
    const index=tabPaths.indexOf(path);if(index>=0)tabPaths.splice(index,1);
    if(activeKey===key){
-    activeKey=undefined;selectedFile=undefined;loadedText='';loadedVersion=undefined;canEdit=false;diffVisible=false;
+    activeKey=undefined;selectedFile=undefined;loadedText='';loadedVersion=undefined;canEdit=false;diffVisible=false;updateRestoreDraftButton();
     const next=tabPaths[Math.max(0,index-1)]??tabPaths[0];
     if(next)void openFile(next);else{editorAdapter?.destroy();editorAdapter=undefined;editor.replaceChildren();const message=document.createElement('div');message.className='dsh-wb-editor-placeholder';message.textContent='Select a file from the workspace.';editor.append(message);filePath.textContent='Select a file';updateSaveState({status:'empty'});}
    }
@@ -259,9 +278,25 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
       if(!capability.enabled||!capability.workspaceRoot||!sameWorkspaceRoot(capability.workspaceRoot,workspaceForRead)){
        canEdit=false;saveButton.disabled=true;saveState.textContent=!capability.enabled?(capability.reason??'Safe editing is unavailable for this Session.'):'The Session workspace changed; reopen the file before editing.';void renderEditor();return;
       }
+      const relativePath=workspaceRelativePath(workspaceForRead,path);
       const coordinator=coordinators.get(key)??makeCoordinator(key);
-      coordinator.load({sessionId,workspaceRoot:capability.workspaceRoot,path:workspaceRelativePath(workspaceForRead,path),content:loadedText,version:loadedVersion});
-      canEdit=true;updateSaveState(coordinator.state);void renderEditor();
+      const draftId=localDraftKey(sessionId,capability.workspaceRoot,relativePath);
+      let draft:LocalDraft|undefined;
+      if(draftsEnabled){
+       try{draft=await draftStore.get(draftId);}catch(draftError){saveState.textContent='Local draft storage unavailable: '+(draftError instanceof Error?draftError.message:String(draftError));}
+      }
+      if(draft)hydratingDraftKeys.add(key);
+      coordinator.load({sessionId,workspaceRoot:capability.workspaceRoot,path:relativePath,content:loadedText,version:loadedVersion});
+      if(draft){
+       if(draft.version===loadedVersion){
+        if(draft.content!==loadedText)coordinator.edit(draft.content);
+        else void draftStore.delete(draftId).catch(()=>undefined);
+       }else{
+        staleDrafts.set(key,draft);
+       }
+       hydratingDraftKeys.delete(key);
+      }
+      canEdit=true;updateSaveState(coordinator.state);updateRestoreDraftButton();void renderEditor();
      }catch(capabilityError){
       if(controller.signal.aborted||token!==readGeneration)return;
       canEdit=false;saveButton.disabled=true;saveState.textContent='Safe editing unavailable: '+(capabilityError instanceof Error?capabilityError.message:String(capabilityError));void renderEditor();
@@ -328,7 +363,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
      await openFile(destination);
      return;
     }
-    coordinator.dispose();coordinators.delete(activeKey!);originalContent.delete(activeKey!);
+    coordinator.dispose();coordinators.delete(activeKey!);originalContent.delete(activeKey!);staleDrafts.delete(activeKey!);void draftStore.delete(localDraftKey(activeSessionId,workspaceRoot,oldRelative)).catch(()=>undefined);
     const index=tabPaths.indexOf(selectedFile);if(index>=0)tabPaths.splice(index,1);
     activeKey=undefined;selectedFile=undefined;
     renderTabs();
@@ -351,6 +386,30 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   saveButton.addEventListener('click',()=>void activeCoordinator()?.save());
   root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void activeCoordinator()?.save();}});
+  draftToggle.addEventListener('change',()=>{
+   draftsEnabled=draftToggle.checked;
+   try{if(draftsEnabled)localStorage.setItem('dsh-workbench-ide:local-drafts','enabled');else localStorage.removeItem('dsh-workbench-ide:local-drafts');}catch{}
+   if(!draftsEnabled){staleDrafts.clear();updateRestoreDraftButton();void draftStore.clear().catch(error=>{saveState.textContent='Unable to clear local drafts: '+(error instanceof Error?error.message:String(error));});}
+   else{
+    for(const coordinator of coordinators.values()){
+     const value=coordinator.state;
+     if(value.status==='dirty'||value.status==='saving'||value.status==='conflict'||value.status==='error'){
+      const doc=value.document;
+      void draftStore.put({key:localDraftKey(doc.sessionId,doc.workspaceRoot,doc.path),sessionId:doc.sessionId,workspaceRoot:doc.workspaceRoot,path:doc.path,content:doc.content,version:doc.version,updatedAt:Date.now()}).catch(error=>{saveState.textContent='Local draft backup failed: '+(error instanceof Error?error.message:String(error));});
+     }
+    }
+   }
+  });
+  restoreDraftButton.addEventListener('click',()=>{
+   if(!activeKey)return;
+   const draft=staleDrafts.get(activeKey);
+   const coordinator=activeCoordinator();
+   if(!draft||!coordinator||coordinator.state.status!=='clean')return;
+   if(!window.confirm('This draft was based on an older file version. Restore it on top of the current file buffer? The next save will use the current version guard.'))return;
+   coordinator.edit(draft.content);
+   staleDrafts.delete(activeKey);
+   updateRestoreDraftButton();
+  });
   editorAction('new-file').addEventListener('click',()=>void createFile());
   editorAction('rename').addEventListener('click',()=>void renameFile());
   editorAction('delete').addEventListener('click',()=>void deleteFile());
@@ -363,6 +422,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   treeSearch.addEventListener('input',renderTree);
   refreshButton.addEventListener('click',()=>{if(!activeSessionId||!workspaceRoot)return;listings.clear();expanded.clear();void loadDirectory(workspaceRoot,activeSessionId,generation);});
   sessionSelect.addEventListener('change',()=>activateSession(sessionSelect.value||undefined));
+  updateRestoreDraftButton();
   renderSessions();
   const stopSessions=ctx.sessions.list.subscribe(renderSessions);
   ctx.effect?.(()=>()=>{stopSessions();abortRequests();editorAdapter?.destroy();for(const coordinator of coordinators.values())coordinator.dispose();coordinators.clear();});
