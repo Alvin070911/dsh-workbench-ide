@@ -296,7 +296,7 @@ export async function searchWorkspaceContent(
       if (fileBytes > 0 || file.size === undefined || file.size <= maxFileBytes) truncated = true;
       continue;
     }
-    const lines = content.split(/\\r?\\n/u);
+    const lines = content.split(/\r?\n/u);
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index] ?? '';
       if (line.toLocaleLowerCase().includes(needle)) {
