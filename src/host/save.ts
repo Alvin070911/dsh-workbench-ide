@@ -65,7 +65,7 @@ export function probeWorkspaceSave(ctx: Context, session: Session): GuardedSaveC
     if (policy.mode === 'read-only') {
       return { enabled: false, code: 'FS_SANDBOX_DENIED', mode: policy.mode, reason: 'The current DSH Session policy is read-only.' };
     }
-    if (!policy.workspaceRoot || !isAbsolute(policy.workspaceRoot) || policy.workspaceRoot.includes('\\0')) {
+    if (!policy.workspaceRoot || !isAbsolute(policy.workspaceRoot) || policy.workspaceRoot.includes(String.fromCharCode(0))) {
       return { enabled: false, code: 'FS_SANDBOX_DENIED', mode: policy.mode, reason: 'The Session workspace root is invalid.' };
     }
     return { enabled: true, mode: policy.mode };
