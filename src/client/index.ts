@@ -3,7 +3,7 @@ import{TYPERT_REMOTE}from'dsh-workbench-ide/remote';
 import{SaveCoordinator}from'./save.js';
 import{LayoutStateMachine}from'./state/layout.js';
 import{ApprovalQueue}from'./approval.js';
-import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
+import{appendPage,childPath,sortWorkspaceEntries,unwrapRemote,workspaceRelativePath,type WorkspaceEntry,type WorkspaceListing,type WorkspacePage}from'./workspace.js';
 import workbenchCss from'./styles/workbench.css';
 
 export const name=PLUGIN_ID;
@@ -57,6 +57,14 @@ export async function apply(ctx:any):Promise<void>{
   const treeStatus=root.querySelector<HTMLElement>('.dsh-wb-tree-status')!;
   const filePath=root.querySelector<HTMLElement>('.dsh-wb-file-path')!;
   const editor=root.querySelector<HTMLElement>('.dsh-wb-editor')!;
+  const saveButton=root.querySelector<HTMLButtonElement>('.dsh-wb-save')!;
+  const saveState=root.querySelector<HTMLElement>('.dsh-wb-save-state')!;
+  const saveCoordinator=new SaveCoordinator({save:async(request,signal)=>unwrapRemote(await ctx.remote.workspaceSave.save(request.sessionId,{path:request.path,content:request.content,expectedVersion:request.expectedVersion},signal))},state=>{
+   saveButton.disabled=state.status!=='dirty'&&state.status!=='error';
+   saveState.textContent=state.status==='empty'?'Open a file to edit':state.status==='clean'?'Saved':state.status==='dirty'?'Unsaved changes':state.status==='saving'?'Saving…':state.status==='conflict'?'Conflict · reload before saving':'Save failed: '+state.message;
+  });
+  saveButton.addEventListener('click',()=>void saveCoordinator.save());
+  root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void saveCoordinator.save();}});
   let activeSessionId:string|undefined;
   let workspaceRoot:string|undefined;
   let selectedFile:string|undefined;
