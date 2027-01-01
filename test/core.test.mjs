@@ -315,7 +315,7 @@ test('guarded save rejects a workspace-root policy change during preflight', asy
 
 test('guarded save rejects binary content and malformed Unicode', async () => {
   const { ctx, writes } = saveContext();
-  for (const content of ['nul\\0byte', String.fromCharCode(0xd800), String.fromCharCode(0xdc00)]) {
+  for (const content of ['nul' + String.fromCharCode(0) + 'byte', String.fromCharCode(0xd800), String.fromCharCode(0xdc00)]) {
     await assert.rejects(
       saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content, expectedVersion: null }),
       error => error.code === 'FS_INVALID_TEXT',
