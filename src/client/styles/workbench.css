@@ -8,3 +8,16 @@
 
 .dsh-wb-body{grid-template-columns:var(--dsh-wb-explorer-width,260px) minmax(0,1fr) var(--dsh-wb-chat-width,220px)}.dsh-wb-setting input[type=range]{width:68px;accent-color:var(--dsh-color-accent,var(--accentColor))}@media(max-width:900px){.dsh-wb-body{grid-template-columns:var(--dsh-wb-explorer-width,220px) minmax(0,1fr)}}@media(max-width:620px){.dsh-wb-body{grid-template-columns:1fr}}
 \n.dsh-wb-search-mode{flex:none;max-width:78px;min-width:0;padding:4px 5px;border:1px solid var(--dsh-color-border,var(--borderColor-default));border-radius:5px;background:var(--dsh-color-background,var(--bgColor-default));color:inherit;font:inherit;font-size:11px}\n
+.dsh-wb-settings-dialog{width:min(560px,calc(100vw - 32px));max-height:min(80vh,720px);padding:0;border:1px solid var(--dsh-color-border,var(--borderColor-default));border-radius:12px;background:var(--dsh-color-background,var(--bgColor-default));color:inherit;box-shadow:0 18px 60px #0005}
+.dsh-wb-settings-dialog::backdrop{background:#0008;backdrop-filter:blur(2px)}
+.dsh-wb-settings-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--dsh-color-border,var(--borderColor-default))}
+.dsh-wb-settings-head button{font-size:18px;min-width:32px;min-height:32px}
+.dsh-wb-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:18px}
+.dsh-wb-settings-grid .dsh-wb-setting{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:13px}
+.dsh-wb-settings-grid .dsh-wb-setting select{width:100%;min-width:0;padding:7px;background:var(--dsh-color-background,var(--bgColor-default));color:inherit;border:1px solid var(--dsh-color-border,var(--borderColor-default));border-radius:6px}
+.dsh-wb-settings-grid .dsh-wb-setting input[type=range]{width:100%}
+.dsh-wb-settings-grid .dsh-wb-setting-check{flex-direction:row;align-items:center}
+.dsh-wb-search-result{white-space:normal;text-align:left;min-height:34px;overflow-wrap:anywhere}
+.dsh-wb-search-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;font-size:12px;opacity:.82;border-bottom:1px solid var(--dsh-color-border,var(--borderColor-default))}
+.dsh-wb-search-clear{font:inherit;font-size:11px;padding:3px 7px}
+@media(max-width:700px){.dsh-wb-settings-grid{grid-template-columns:1fr}.dsh-wb-settings-dialog{max-height:88vh}.dsh-wb-settings-grid{gap:12px}}
