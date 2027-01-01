@@ -63,6 +63,18 @@ export function workspaceRelativePath(root: string, absolutePath: string): strin
   return relative;
 }
 
+/** Compare absolute workspace roots using platform-appropriate case rules. */
+export function sameWorkspaceRoot(left: string, right: string): boolean {
+  const isWindows = (value: string) => /^[A-Za-z]:[\\/]/u.test(value) || value.startsWith('\\\\');
+  const leftWindows = isWindows(left);
+  const rightWindows = isWindows(right);
+  if (leftWindows !== rightWindows || !left || !right) return false;
+  const normalize = (value: string) => value.replace(/\\/gu, '/').replace(/\\/+$/u, '');
+  const a = normalize(left);
+  const b = normalize(right);
+  return leftWindows ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
 export function appendPage(previous: string, page: WorkspacePage): string {
   if (!previous) return page.text;
   if (!page.text) return previous;
