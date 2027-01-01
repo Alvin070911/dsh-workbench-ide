@@ -23,8 +23,8 @@
 - Real DSH Host/Client acceptance: CI does not launch the user's DSH `0.4.0-rc.2` profile. This remains pending and must not be marked passed.
 
 ### Verification boundary
-- GitHub Actions run `53168757212` passed Typecheck, Build, Tests and Package whitelist for its corresponding main commit (`afe0eff6...`), before the final IME integration commits.
-- A new CI run is triggered by the latest IME integration commit; its result must be checked before claiming the latest code is green.
+- GitHub Actions run `53169472858` passed Typecheck, Build, Tests (81 passed, 0 failed) and Package whitelist (99 files) for main commit `5dc76cceabe23e9b8a1b40a243efbb831a34224bacb2ce5b021cc78816c51e69`.
+- This verifies build, static types, unit tests and package contents only; it does not exercise the real DSH Host/Client runtime.
 - Automated fake-context tests do not replace real DSH Host/Client acceptance.
 
 ### P0 gate
