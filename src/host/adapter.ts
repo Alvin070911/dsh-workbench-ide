@@ -12,4 +12,4 @@ export function probeCapabilities(ctx:HostContextLike):HostCapabilities{
  const diagnostics=hasMethods(ctx.lsp,['query']);
  return{connection,webServer,workspace,tools,approval,shell,terminalMode:shell?'managed-shell':'readonly-log',diagnosticsMode:diagnostics?'lsp':'disabled',editor:'codemirror'};
 }
-export function applyCapabilityDowngrades(c:ResolvedConfig,p:HostCapabilities):ResolvedConfig{return{...c,terminal:{...c.terminal,effectiveMode:c.terminal.enabled?p.terminalMode:'disabled'},diagnostics:{...c.diagnostics,effectiveMode:c.diagnostics.enabled?p.diagnosticsMode:'disabled'}};}
+export function applyCapabilityDowngrades(c:ResolvedConfig,p:HostCapabilities):ResolvedConfig{return{...c,terminal:{...c.terminal,effectiveMode:c.terminal.enabled?p.terminalMode:'disabled'},diagnostics:{...c.diagnostics,effectiveMode:c.diagnostics.enabled&&c.diagnostics.preferLsp?p.diagnosticsMode:'disabled'}};}
