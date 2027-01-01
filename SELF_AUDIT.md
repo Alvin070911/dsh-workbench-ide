@@ -58,3 +58,10 @@ Do not describe this initial scaffold as production-ready until a real DSH 0.4.x
 - Confirmed official Client-to-Host APIs are generated Typert Remotes: Host `TypertRemoteService` + `@Remote`, generated `./typert` and `./remote` exports, and Client namespace injection. The current package only builds ordinary ESM and the lazy browser bundle; it has no Typert generation step or Typert protocol dependency.
 - No save endpoint or write code was added in this pass: the repository's declared DSH range has not been verified against the current upstream Typert/sandbox APIs, and implementing a guessed Remote would create a false sense of safe saving. The explicit design and release gates are in `docs/SAFE_FILE_SAVE_DESIGN.md`.
 - Latest main CI before this documentation-only audit: run **53121961686** completed successfully. The preceding feature-code run **53121905031** passed install, typecheck, build, 14 tests and pack whitelist on Node 24.22.3.
+
+
+## Client guarded-save transaction model (2027-01-01)
+- Added `src/client/save.ts`, a transport-independent Client transaction state machine. It sends session identity, workspace-relative path, content and the opaque expected version; the transport must be the future guarded Typert Remote and is not implemented by this module.
+- Successful writes update the opaque version. `FS_STALE_VERSION` and `FS_NOT_OBSERVED` enter conflict without discarding the user's buffer. Other failures remain visible as errors and retain dirty content.
+- Concurrent saves are serialized. Edits made during an in-flight save remain dirty after the submitted snapshot succeeds, using the returned version for the next save. Session reload aborts stale in-flight work and cannot mutate the new document state.
+- Added four deterministic tests for optimistic version use, conflict preservation, edit-during-save behavior, and Session-switch cancellation. The UI still intentionally advertises read-only until the Host Remote, sandbox backend proof and target-version integration gates are completed.
