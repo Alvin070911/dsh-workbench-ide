@@ -32,6 +32,9 @@ export interface GuardedSaveResult {
   version: string;
 }
 
+type FsWriteIntent = NonNullable<Parameters<Context['fs']['writeText']>[2]>;
+type FsVersion = Extract<FsWriteIntent, { kind: 'replaceIfVersion' }>['version'];
+
 function fail(code: GuardedSaveCode, message: string): never {
   throw new GuardedSaveError(code, message);
 }
@@ -123,7 +126,7 @@ export async function saveWorkspaceFile(
       return fail('FS_NOT_REGULAR_FILE', 'Only regular files can be saved.');
     }
 
-    let expected: { kind: 'createIfAbsent' } | { kind: 'replaceIfVersion'; version: string };
+    let expected: FsWriteIntent;
     let operation: 'create' | 'update';
     if (current === undefined) {
       if (request.expectedVersion !== null) {
@@ -135,7 +138,7 @@ export async function saveWorkspaceFile(
       if (!request.expectedVersion || request.expectedVersion !== current.version) {
         return fail('FS_STALE_VERSION', 'The file changed since it was loaded; reload or compare before saving.');
       }
-      expected = { kind: 'replaceIfVersion', version: request.expectedVersion };
+      expected = { kind: 'replaceIfVersion', version: request.expectedVersion as FsVersion };
       operation = 'update';
     }
 
