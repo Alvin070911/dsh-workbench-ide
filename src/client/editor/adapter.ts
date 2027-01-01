@@ -1,4 +1,5 @@
-import type { Extension } from '@codemirror/state';
+import type { Extension, EditorState } from '@codemirror/state';
+import {ensureSyntaxTree,syntaxTree} from '@codemirror/language';
 
 export interface EditorAdapter {
   getValue(): string;
@@ -8,6 +9,7 @@ export interface EditorAdapter {
   focus(): void;
   selectLine(line: number): void;
   getCursorPosition(): { line: number; character: number };
+  getSyntaxDiagnostics(): Array<{line:number;column:number;message:string}>;
   undo(): void;
   redo(): void;
   destroy(): void;
@@ -85,9 +87,18 @@ export async function createEditor(
     setLineWrapping: enabled => container.classList.toggle('dsh-wb-code-editor-wrap', enabled),
     focus: () => view.focus(),
     getCursorPosition: () => { const head=view.state.selection.main.head;const line=view.state.doc.lineAt(head);return {line:line.number-1,character:head-line.from}; },
+    getSyntaxDiagnostics: () => collectSyntaxDiagnostics(view.state),
     selectLine: line => { const number=Math.max(1,Math.min(view.state.doc.lines,Math.floor(line)));const position=view.state.doc.line(number).from;view.dispatch({selection:{anchor:position},scrollIntoView:true}); },
     undo: () => { void undo(view); },
     redo: () => { void redo(view); },
     destroy: () => view.destroy(),
   };
+}
+
+/** Collect parser error nodes from the active CodeMirror language mode. These are syntax diagnostics, not type checking. */
+export function collectSyntaxDiagnostics(state:EditorState):Array<{line:number;column:number;message:string}>{
+ const tree=ensureSyntaxTree(state,state.doc.length,1000)??syntaxTree(state);
+ const diagnostics:Array<{line:number;column:number;message:string}>=[];
+ tree.iterate({enter(node){if(node.type.isError){const line=state.doc.lineAt(node.from);diagnostics.push({line:line.number,column:node.from-line.from+1,message:'Syntax error'});}}});
+ return diagnostics;
 }
