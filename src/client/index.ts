@@ -21,7 +21,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
  ctx.effect?.(()=>unmountSaveRemote);
  const state=new LayoutStateMachine();
  let approvalPanel:HTMLElement|undefined;
- const queue=new ApprovalQueue(()=>renderApprovals());
+ let currentLocale:Locale='en';\n const queue=new ApprovalQueue(()=>renderApprovals());
  const ensureApprovalPanel=(parent?:HTMLElement)=>{if(approvalPanel||typeof document==='undefined')return;if(!document.getElementById('dsh-workbench-ide-style')){const style=document.createElement('style');style.id='dsh-workbench-ide-style';style.textContent=workbenchCss;document.head.append(style);}const panel=document.createElement('section');panel.className='dsh-wb-approvals';panel.setAttribute('aria-live','polite');panel.setAttribute('aria-label','Pending approvals');panel.hidden=true;(document.body??parent)?.append(panel);approvalPanel=panel;};
  const renderApprovals=()=>{
   if(!approvalPanel)return;
@@ -29,16 +29,16 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const pending=queue.pending;
   if(!pending.length){approvalPanel.hidden=true;return;}
   approvalPanel.hidden=false;
-  const heading=document.createElement('h3');heading.textContent='Approval required';approvalPanel.append(heading);
+  const heading=document.createElement('h3');heading.textContent=translate(currentLocale,'approvalRequired');approvalPanel.append(heading);
   for(const item of pending){
    const card=document.createElement('article');card.className='dsh-wb-approval-card';
    const title=document.createElement('strong');title.textContent=item.toolName||'Tool action';card.append(title);
-   const session=document.createElement('small');session.textContent='Session: '+item.sessionId;card.append(session);
-   if(item.callId){const call=document.createElement('small');call.textContent='Call: '+item.callId;card.append(call);}
+   const session=document.createElement('small');session.textContent=translate(currentLocale,'pendingSession')+item.sessionId;card.append(session);
+   if(item.callId){const call=document.createElement('small');call.textContent=translate(currentLocale,'pendingCall')+item.callId;card.append(call);}
    if(item.reason){const detail=document.createElement('p');detail.textContent=item.reason;card.append(detail);}
    const actions=document.createElement('div');actions.className='dsh-wb-approval-actions';
-   const allow=document.createElement('button');allow.type='button';allow.textContent='Allow once';allow.addEventListener('click',()=>queue.decide(item.id,'allowed-once'));
-   const reject=document.createElement('button');reject.type='button';reject.textContent='Reject';reject.addEventListener('click',()=>queue.decide(item.id,'rejected'));
+   const allow=document.createElement('button');allow.type='button';allow.textContent=translate(currentLocale,'allowOnce');allow.addEventListener('click',()=>queue.decide(item.id,'allowed-once'));
+   const reject=document.createElement('button');reject.type='button';reject.textContent=translate(currentLocale,'reject');reject.addEventListener('click',()=>queue.decide(item.id,'rejected'));
    actions.append(allow,reject);card.append(actions);approvalPanel.append(card);
   }
  };
@@ -101,7 +101,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(terminalView||!activeSessionId)return;
    const terminals=ctx.webTerminals;
    if(!terminals||typeof terminals.view!=='function'){
-    terminalState.textContent='DSH terminal-controller client is unavailable in this profile.';return;
+    terminalState.textContent=translate(currentLocale,'terminalUnavailable');return;
    }
    try{
     const id='workbench-terminal-'+activeSessionId;
@@ -109,7 +109,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     terminalUnsubscribe=terminalView.state.subscribe(renderTerminal);
     terminalDetach=terminalView.mount();
     renderTerminal();
-   }catch(error){terminalState.textContent='Unable to start terminal: '+(error instanceof Error?error.message:String(error));}
+   }catch(error){terminalState.textContent=translate(currentLocale,'terminalStartFailed')+(error instanceof Error?error.message:String(error));}
   };
   const renderProblems=()=>{
    problemsPanel.replaceChildren();
@@ -129,7 +129,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    const save=activeCoordinator()?.state;
    if(save?.status==='conflict')problems.push({message:'File changed on disk; reload before saving.',severity:'warning'});
    if(save?.status==='error')problems.push({message:save.message,severity:'error'});
-   if(!problems.length){const empty=document.createElement('p');empty.className='dsh-wb-tree-message';empty.textContent='No supported diagnostics for the active file.';problemsPanel.append(empty);return;}
+   if(!problems.length){const empty=document.createElement('p');empty.className='dsh-wb-tree-message';empty.textContent=translate(currentLocale,'noDiagnostics');problemsPanel.append(empty);return;}
    for(const problem of problems){
     const button=document.createElement('button');button.type='button';button.className='dsh-wb-problem-row';button.textContent=(problem.severity==='error'?'● ':problem.severity==='warning'?'▲ ':'ℹ ')+(problem.line?'Line '+problem.line+': ':'')+problem.message;
     if(problem.line)button.addEventListener('click',()=>{editorAdapter?.selectLine(problem.line!);editorAdapter?.focus();});
@@ -142,7 +142,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   root.querySelector<HTMLButtonElement>('.dsh-wb-problems')!.addEventListener('click',()=>showBottomPanel('problems'));
   root.querySelector<HTMLButtonElement>('.dsh-wb-lsp')!.addEventListener('click',()=>showBottomPanel('lsp'));
   root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-new')!.addEventListener('click',()=>{const old=terminalView;void Promise.resolve(old?.close()).finally(()=>{stopTerminalView();if(activeSessionId)terminalInstances.set(activeSessionId,++terminalInstanceCounter);terminalScreen.textContent='';startTerminal();});});
-  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!.addEventListener('click',()=>{const old=terminalView;void Promise.resolve(old?.close()).finally(()=>{if(activeSessionId)terminalInstances.delete(activeSessionId);stopTerminalView();terminalScreen.textContent='';terminalState.textContent='Terminal closed';});});
+  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!.addEventListener('click',()=>{const old=terminalView;void Promise.resolve(old?.close()).finally(()=>{if(activeSessionId)terminalInstances.delete(activeSessionId);stopTerminalView();terminalScreen.textContent='';terminalState.textContent=translate(currentLocale,'terminalClosed');});});
   terminalInput.addEventListener('submit',event=>{event.preventDefault();const input=terminalInput.querySelector<HTMLInputElement>('input')!;if(!terminalView||!input.value)return;terminalView.write(input.value+'\r',true);input.value='';});
   root.querySelectorAll<HTMLButtonElement>('[data-git-command]').forEach(button=>button.addEventListener('click',()=>{showBottomPanel('terminal');startTerminal();const command=button.dataset.gitCommand==='status'?'git status --short --branch':button.dataset.gitCommand==='branch'?'git branch --show-current':'git diff --stat';terminalView?.write(command+'\r',true);}));
 
@@ -214,7 +214,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const applyTheme=()=>{const app=root.querySelector<HTMLElement>('.dsh-wb');if(app)app.dataset.theme=themeSelect.value;};
   const applyLayout=()=>{const body=root.querySelector<HTMLElement>('.dsh-wb-body');if(body){body.style.setProperty('--dsh-wb-explorer-width',preferences.explorerWidth+'px');body.style.setProperty('--dsh-wb-chat-width',preferences.chatWidth+'px');body.style.setProperty('--dsh-wb-bottom-height',preferences.bottomHeight+'px');}};
   const applyLocale=()=>{
-   const locale=localeSelect.value as Locale;
+   const locale=localeSelect.value as Locale;currentLocale=locale;
    const set=(selector:string,key:Parameters<typeof translate>[1])=>{const element=root.querySelector<HTMLElement>(selector);if(element)element.textContent=translate(locale,key);};
    set('.dsh-wb-explorer-label','explorer');set('.dsh-wb-mode-agent','agent');set('.dsh-wb-mode-ide','ide');
    set('.dsh-wb-save','save');set('.dsh-wb-workspace-search','searchWorkspace');set('.dsh-wb-terminal','terminal');set('.dsh-wb-problems','problems');
@@ -227,14 +227,14 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    treeSearch.placeholder=translate(locale,'filterDirectory');treeSearch.setAttribute('aria-label',translate(locale,'filterDirectory'));
    const options=[themeSelect.options.item(0),themeSelect.options.item(1),themeSelect.options.item(2)];const themeKeys=['system','light','dark'] as const;options.forEach((option,index)=>{if(option)option.textContent=translate(locale,themeKeys[index]!);});
    const searchOptions=[workspaceSearchMode.options.item(0),workspaceSearchMode.options.item(1)];const searchKeys=['nameSearch','contentSearch'] as const;searchOptions.forEach((option,index)=>{if(option)option.textContent=translate(locale,searchKeys[index]!);});
-   const close=root.querySelector<HTMLButtonElement>('.dsh-wb-settings-head button');if(close)close.setAttribute('aria-label',translate(locale,'close'));
+   const close=root.querySelector<HTMLButtonElement>('.dsh-wb-settings-head button');if(close)close.setAttribute('aria-label',translate(locale,'close'));renderApprovals();
   };
   let openFile:(path:string,append?:boolean)=>Promise<void>=async()=>undefined;
   const activeCoordinator=()=>activeKey?coordinators.get(activeKey):undefined;
   const updateRestoreDraftButton=()=>{const draft=activeKey?staleDrafts.get(activeKey):undefined;restoreDraftButton.hidden=!draft;restoreDraftButton.disabled=!draft;};
   const updateSaveState=(value:SaveState)=>{
    saveButton.disabled=value.status!=='dirty'&&value.status!=='error';
-   saveState.textContent=value.status==='empty'?'Open a file to edit':value.status==='clean'?'Saved':value.status==='dirty'?'Unsaved changes':value.status==='saving'?'Saving…':value.status==='conflict'?'Conflict · reload before saving':'Save failed: '+value.message;
+   saveState.textContent=value.status==='empty'?translate(currentLocale,'openFileToEdit'):value.status==='clean'?(currentLocale==='zh-CN'?'已保存':'Saved'):value.status==='dirty'?(currentLocale==='zh-CN'?'有未保存的更改':'Unsaved changes'):value.status==='saving'?(currentLocale==='zh-CN'?'正在保存…':'Saving…'):value.status==='conflict'?(currentLocale==='zh-CN'?'版本冲突 · 保存前请重新加载':'Conflict · reload before saving'):(currentLocale==='zh-CN'?'保存失败：':'Save failed: ')+value.message;
    if(value.status!=='empty')saveState.title=value.status==='conflict'?value.message:'Guarded save uses the Host Session policy and filesystem version.';
   };
   const makeCoordinator=(key:string)=>{
@@ -245,7 +245,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
       originalContent.set(key,document.content);
       if(draftsEnabled&&!hydratingDraftKeys.has(key))void draftStore.delete(localDraftKey(document.sessionId,document.workspaceRoot,document.path)).catch(()=>undefined);
      }else if(draftsEnabled){
-      void draftStore.put({key:localDraftKey(document.sessionId,document.workspaceRoot,document.path),sessionId:document.sessionId,workspaceRoot:document.workspaceRoot,path:document.path,content:document.content,version:document.version,updatedAt:Date.now()}).catch(error=>{if(activeKey===key)saveState.textContent='Local draft backup failed: '+(error instanceof Error?error.message:String(error));});
+      void draftStore.put({key:localDraftKey(document.sessionId,document.workspaceRoot,document.path),sessionId:document.sessionId,workspaceRoot:document.workspaceRoot,path:document.path,content:document.content,version:document.version,updatedAt:Date.now()}).catch(error=>{if(activeKey===key)saveState.textContent=translate(currentLocale,'draftBackupFailed')+(error instanceof Error?error.message:String(error));});
      }
     }
     if(activeKey===key){updateSaveState(value);updateRestoreDraftButton();}
@@ -298,7 +298,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    const diff=diffLines(before,current);
    editor.replaceChildren();
    const panel=document.createElement('div');panel.className='dsh-wb-diff';panel.setAttribute('aria-label','Text diff');
-   const heading=document.createElement('div');heading.className='dsh-wb-diff-heading';heading.textContent='Original → Current';panel.append(heading);
+   const heading=document.createElement('div');heading.className='dsh-wb-diff-heading';heading.textContent=translate(currentLocale,'originalCurrent');panel.append(heading);
    const pre=document.createElement('pre');
    for(const line of diff){const span=document.createElement('span');span.className='dsh-wb-diff-'+line.kind;span.textContent=(line.kind==='added'?'+ ':line.kind==='removed'?'- ':'  ')+line.text+'\\n';pre.append(span);}
    panel.append(pre);editor.append(panel);
@@ -318,10 +318,10 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     editorAdapter=mounted;mounted.setEditable(canEdit&&atEof);mounted.setLineWrapping(lineWrap);
    }catch(error){
     if(ticket!==editorGeneration||path!==selectedFile)return;
-    const fallback=document.createElement('textarea');fallback.className='dsh-wb-file-content';fallback.setAttribute('aria-label','File editor');fallback.spellcheck=false;fallback.value=value;fallback.readOnly=!canEdit||!atEof;fallback.addEventListener('input',()=>{if(key)coordinators.get(key)?.edit(fallback.value);});editor.replaceChildren(fallback);
-    const hint=document.createElement('div');hint.className='dsh-wb-editor-hint';hint.textContent='CodeMirror failed to load; using the guarded text fallback. '+(error instanceof Error?error.message:String(error));editor.append(hint);
+    const fallback=document.createElement('textarea');fallback.className='dsh-wb-file-content';fallback.setAttribute('aria-label',translate(currentLocale,'fileEditor'));fallback.spellcheck=false;fallback.value=value;fallback.readOnly=!canEdit||!atEof;fallback.addEventListener('input',()=>{if(key)coordinators.get(key)?.edit(fallback.value);});editor.replaceChildren(fallback);
+    const hint=document.createElement('div');hint.className='dsh-wb-editor-hint';hint.textContent=translate(currentLocale,'fallbackEditor')+' '+(error instanceof Error?error.message:String(error));editor.append(hint);
    }
-   if(!atEof&&selectedFile){const more=document.createElement('button');more.type='button';more.className='dsh-wb-load-more';more.textContent='Load next 200 lines';more.addEventListener('click',()=>{if(selectedFile)void openFile(selectedFile,true);});editor.append(more);}
+   if(!atEof&&selectedFile){const more=document.createElement('button');more.type='button';more.className='dsh-wb-load-more';more.textContent=translate(currentLocale,'loadMore');more.addEventListener('click',()=>{if(selectedFile)void openFile(selectedFile,true);});editor.append(more);}
   };
   const loadDirectory=async(path:string,sessionId:string,token:number)=>{
    const current=listings.get(path);if(current?.loading||current?.value)return;
@@ -341,14 +341,14 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    const draw=(path:string,depth:number)=>{
     const itemState=listings.get(path);
     if(!itemState)return;
-    if(itemState.loading){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Loading…';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
-    if(itemState.error){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Unable to list: '+itemState.error;line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
+    if(itemState.loading){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent=translate(currentLocale,'loading');line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
+    if(itemState.error){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent=translate(currentLocale,'unableList')+itemState.error;line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);return;}
     let entries=sortWorkspaceEntries(itemState.value?.entries??[]);
     if(query)entries=entries.filter(entry=>entry.name.toLocaleLowerCase().includes(query));
-    if(entries.length===0){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent=query?'No matching entries':'Empty directory';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
+    if(entries.length===0){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent=query?translate(currentLocale,'noMatchingEntries'):translate(currentLocale,'emptyDirectory');line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
     for(const entry of entries){
      const child=childPath(path,entry.name);
-     if(entry.type==='other'){const line=document.createElement('span');line.className='dsh-wb-tree-other';line.textContent='◇ '+entry.name+' (unsupported)';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);continue;}
+     if(entry.type==='other'){const line=document.createElement('span');line.className='dsh-wb-tree-other';line.textContent='◇ '+entry.name+' ('+translate(currentLocale,'unsupported')+')';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);continue;}
      const button=document.createElement('button');button.type='button';button.className='dsh-wb-tree-entry';button.style.paddingLeft=(depth*14+8)+'px';
      if(entry.type==='directory'){
       const isOpen=expanded.has(child);button.setAttribute('aria-expanded',String(isOpen));button.textContent=(isOpen?'▾ 📂 ':'▸ 📁 ')+entry.name;
@@ -357,7 +357,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
      tree.append(button);
      if(entry.type==='directory'&&expanded.has(child))draw(child,depth+1);
     }
-    if(itemState.value?.truncated){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent='Directory listing truncated by Host limit.';line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
+    if(itemState.value?.truncated){const line=document.createElement('div');line.className='dsh-wb-tree-message';line.textContent=translate(currentLocale,'directoryListingTruncated');line.style.paddingLeft=(depth*14+8)+'px';tree.append(line);}
    };
    draw(workspaceRoot,0);
   };
@@ -368,24 +368,24 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(gitSnapshot.truncated)gitOutput.textContent+='\n\n[Output truncated by the configured safety limit.]';
   };
   const refreshGit=async()=>{
-   if(!activeSessionId){gitOutput.textContent='Select a Session first.';return;}
+   if(!activeSessionId){gitOutput.textContent=translate(currentLocale,'selectSession');return;}
    const remote=ctx.remote?.workspaceGit;
-   if(!remote||typeof remote.inspect!=='function'){gitOutput.textContent='The Host Git inspection Remote is unavailable.';return;}
-   const controller=track();gitOutput.textContent='Inspecting Git working tree…';
+   if(!remote||typeof remote.inspect!=='function'){gitOutput.textContent=translate(currentLocale,'gitRemoteUnavailable');return;}
+   const controller=track();gitOutput.textContent=translate(currentLocale,'gitInspecting');
    try{gitSnapshot=unwrapRemote<any>(await remote.inspect(activeSessionId,controller.signal));renderGit();}
-   catch(error){if(!controller.signal.aborted)gitOutput.textContent='Git inspection failed: '+(error instanceof Error?error.message:String(error));}
+   catch(error){if(!controller.signal.aborted)gitOutput.textContent=translate(currentLocale,'gitInspectFailed')+(error instanceof Error?error.message:String(error));}
    finally{requests.delete(controller);}
   };
   root.querySelector<HTMLButtonElement>('.dsh-wb-git-refresh')!.addEventListener('click',()=>void refreshGit());
   root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(button=>button.addEventListener('click',()=>{gitView=button.dataset.gitView as 'status'|'diff'|'staged';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));renderGit();}));
   const runLsp=async(operation:'goToDefinition'|'findReferences'|'goToImplementation'|'hover')=>{
    lspResults.replaceChildren();
-   if(!activeSessionId||!workspaceRoot||!selectedFile){lspResults.textContent='Open a file in a Session workspace first.';return;}
+   if(!activeSessionId||!workspaceRoot||!selectedFile){lspResults.textContent=translate(currentLocale,'lspOpenFile');return;}
    const remote=ctx.remote?.workspaceLsp;
-   if(!remote||typeof remote.query!=='function'){lspResults.textContent='The DSH LSP Remote is unavailable.';return;}
+   if(!remote||typeof remote.query!=='function'){lspResults.textContent=translate(currentLocale,'lspRemoteUnavailable');return;}
    const position=editorAdapter?.getCursorPosition()??{line:0,character:0};
    const controller=track();
-   const pending=document.createElement('p');pending.textContent='Querying language server…';lspResults.append(pending);
+   const pending=document.createElement('p');pending.textContent=translate(currentLocale,'lspQuerying');lspResults.append(pending);
    try{
     const result=unwrapRemote<any>(await remote.query(activeSessionId,{workspaceRoot,filePath:selectedFile,operation,position},controller.signal));
     if(controller.signal.aborted||activeSessionId===undefined)return;
@@ -394,17 +394,17 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
      const content=document.createElement('pre');content.className='dsh-wb-lsp-hover';content.textContent=result.hover?.contents??'No hover information.';lspResults.append(content);return;
     }
     const locations=Array.isArray(result.locations)?result.locations.slice(0,100):[];
-    if(!locations.length){lspResults.textContent='No locations returned.';return;}
+    if(!locations.length){lspResults.textContent=translate(currentLocale,'lspNoLocations');return;}
     for(const location of locations){
      const url=new URL(location.uri);
      let path=decodeURIComponent(url.pathname);
      if(/^\/[A-Za-z]:\//u.test(path))path=path.slice(1);
      const line=(location.range?.start?.line??0)+1;
      const button=document.createElement('button');button.type='button';button.className='dsh-wb-lsp-location';button.textContent=path+':'+line;
-     button.addEventListener('click',()=>{try{workspaceRelativePath(workspaceRoot!,path);void openFile(path).then(()=>{editorAdapter?.selectLine(line);editorAdapter?.focus();});}catch{button.disabled=true;button.title='Target is outside this Session workspace.';}});
+     button.addEventListener('click',()=>{try{workspaceRelativePath(workspaceRoot!,path);void openFile(path).then(()=>{editorAdapter?.selectLine(line);editorAdapter?.focus();});}catch{button.disabled=true;button.title=translate(currentLocale,'outsideWorkspace');}});
      lspResults.append(button);
     }
-   }catch(error){if(!controller.signal.aborted)lspResults.textContent='LSP query failed: '+(error instanceof Error?error.message:String(error));}
+   }catch(error){if(!controller.signal.aborted)lspResults.textContent=translate(currentLocale,'lspQueryFailed')+(error instanceof Error?error.message:String(error));}
    finally{requests.delete(controller);}
   };
   root.querySelectorAll<HTMLButtonElement>('[data-lsp-operation]').forEach(button=>button.addEventListener('click',()=>void runLsp(button.dataset.lspOperation as 'goToDefinition'|'findReferences'|'goToImplementation'|'hover')));
@@ -512,10 +512,10 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
       canEdit=true;updateSaveState(coordinator.state);updateRestoreDraftButton();void renderEditor();
      }catch(capabilityError){
       if(controller.signal.aborted||token!==readGeneration)return;
-      canEdit=false;saveButton.disabled=true;saveState.textContent='Safe editing unavailable: '+(capabilityError instanceof Error?capabilityError.message:String(capabilityError));void renderEditor();
+      canEdit=false;saveButton.disabled=true;saveState.textContent=translate(currentLocale,'safeEditingUnavailable')+(capabilityError instanceof Error?capabilityError.message:String(capabilityError));void renderEditor();
      }
     }
-   }catch(error){if(controller.signal.aborted||token!==readGeneration)return;canEdit=false;loadedText='Read failed: '+(error instanceof Error?error.message:String(error));saveButton.disabled=true;saveState.textContent='Read failed';void renderEditor();}
+   }catch(error){if(controller.signal.aborted||token!==readGeneration)return;canEdit=false;loadedText=translate(currentLocale,'fileReadFailed')+(error instanceof Error?error.message:String(error));saveButton.disabled=true;saveState.textContent=translate(currentLocale,'readFailed');void renderEditor();}
    finally{requests.delete(controller);if(readController===controller)readController=undefined;}
   };
   const activateSession=(id:string|undefined)=>{
@@ -616,7 +616,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   draftToggle.addEventListener('change',()=>{
    draftsEnabled=draftToggle.checked;
    try{if(draftsEnabled)localStorage.setItem('dsh-workbench-ide:local-drafts','enabled');else localStorage.removeItem('dsh-workbench-ide:local-drafts');}catch{}
-   if(!draftsEnabled){staleDrafts.clear();updateRestoreDraftButton();void draftStore.clear().catch(error=>{saveState.textContent='Unable to clear local drafts: '+(error instanceof Error?error.message:String(error));});}
+   if(!draftsEnabled){staleDrafts.clear();updateRestoreDraftButton();void draftStore.clear().catch(error=>{saveState.textContent=translate(currentLocale,'clearDraftsFailed')+(error instanceof Error?error.message:String(error));});}
    else{
     for(const coordinator of coordinators.values()){
      const value=coordinator.state;
@@ -663,7 +663,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   renderSessions();
   const stopSessions=ctx.sessions.list.subscribe(renderSessions);
   ctx.effect?.(()=>()=>{stopSessions();abortRequests();editorAdapter?.destroy();for(const coordinator of coordinators.values())coordinator.dispose();coordinators.clear();});
-  saveState.title='Guarded writes use the Host-resolved DSH Session, sandbox policy, and optimistic filesystem version.';
+  saveState.title=translate(currentLocale,'guardedWriteHint');
  };
  const slots=ctx.slots;
  if(slots?.register){const dispose=slots.register('workbench.main',mount);if(typeof dispose==='function')ctx.effect?.(()=>{dispose();});}
