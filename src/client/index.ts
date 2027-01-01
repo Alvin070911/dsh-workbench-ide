@@ -117,7 +117,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     if(atEof&&loadedVersion&&workspaceRoot){
      const editorInput=editor.querySelector<HTMLTextAreaElement>('.dsh-wb-file-content');
      try{
-      const capability=unwrapRemote<{enabled:boolean;reason?:string}>(await ctx.remote.workspaceSave.probe(sessionId,controller.signal));
+      const capability=unwrapRemote<{enabled:boolean;reason?:string;workspaceRoot?:string}>(await ctx.remote.workspaceSave.probe(sessionId,controller.signal));
       if(controller.signal.aborted||token!==generation||selectedFile!==path)return;
       if(!capability.enabled||!capability.workspaceRoot||!sameWorkspaceRoot(capability.workspaceRoot,workspaceRoot)){saveButton.disabled=true;saveState.textContent=!capability.enabled?(capability.reason??'Safe editing is unavailable for this Session.'):'The Session workspace changed; reopen the file before editing.';if(editorInput)editorInput.readOnly=true;return;}
       saveCoordinator.load({sessionId,workspaceRoot:capability.workspaceRoot,path:workspaceRelativePath(workspaceRoot,path),content:loadedText,version:loadedVersion});
