@@ -16,13 +16,15 @@ async function languageExtension(path: string): Promise<Extension | undefined> {
   try {
     switch (extension) {
       case 'js':
-      case 'jsx':
-        return (await import('@codemirror/lang-javascript')).javascript();
-      case 'ts':
-      case 'tsx':
       case 'mjs':
       case 'cjs':
-        return (await import('@codemirror/lang-javascript')).javascript({ typescript: true, jsx: extension === 'tsx' || extension === 'jsx' });
+        return (await import('@codemirror/lang-javascript')).javascript();
+      case 'jsx':
+        return (await import('@codemirror/lang-javascript')).javascript({ jsx: true });
+      case 'ts':
+        return (await import('@codemirror/lang-javascript')).javascript({ typescript: true });
+      case 'tsx':
+        return (await import('@codemirror/lang-javascript')).javascript({ typescript: true, jsx: true });
       case 'json':
       case 'jsonc':
         return (await import('@codemirror/lang-json')).json();
@@ -59,14 +61,11 @@ export async function createEditor(
     import('@codemirror/state'),
     import('@codemirror/commands'),
   ]);
-  const [{ lineWrapping }] = await Promise.all([import('@codemirror/view')]);
   const language = await languageExtension(path);
   const editableSlot = new Compartment();
-  const wrappingSlot = new Compartment();
   const extensions: Extension[] = [
     basicSetup,
     editableSlot.of(EditorView.editable.of(editable)),
-    wrappingSlot.of([]),
     EditorView.updateListener.of(update => {
       if (update.docChanged) onChange(update.state.doc.toString());
     }),
@@ -81,7 +80,7 @@ export async function createEditor(
     getValue: () => view.state.doc.toString(),
     setValue: next => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } }),
     setEditable: enabled => view.dispatch({ effects: editableSlot.reconfigure(EditorView.editable.of(enabled)) }),
-    setLineWrapping: enabled => view.dispatch({ effects: wrappingSlot.reconfigure(enabled ? lineWrapping : []) }),
+    setLineWrapping: enabled => container.classList.toggle('dsh-wb-code-editor-wrap', enabled),
     focus: () => view.focus(),
     undo: () => { void undo(view); },
     redo: () => { void redo(view); },
