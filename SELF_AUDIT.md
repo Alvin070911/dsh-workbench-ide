@@ -39,3 +39,12 @@
 
 ## Release gate
 Do not describe this initial scaffold as production-ready until a real DSH 0.4.x installation validates Host loading, Client lazy-CJS materialization, route trust, approval answerer integration, and all four npm commands.
+
+## Workspace Explorer / Remote read integration (2027-01-01)
+- Client injects the official `remote:workspaceFiles` namespace and reads the Session catalog through `ctx.sessions.list`.
+- The Explorer roots each selected catalog Session at its Host-reported `cwd`; it lists directories lazily with `workspaceFiles.list(sessionId, { path }, signal)`, sorts directories before files using natural case-insensitive order, and displays unsupported entry kinds as non-actionable.
+- Text files are read through bounded 200-line pages with `workspaceFiles.read(sessionId, { path }, { offset, limit }, signal)`. Session switches and superseded reads abort in-flight requests; stale completions are ignored.
+- Host adapter signatures now use DSH `WorkspaceLocation` objects rather than a guessed string path argument.
+- DSH's official workspace-files package explicitly states that it never mutates files. Save/edit is intentionally not implemented; adding a direct `ctx.fs.writeText` call or a guessed Remote would bypass the required DSH policy/sandbox path. A dedicated guarded Host Remote and end-to-end approval validation remain release blockers.
+- Added unit coverage for POSIX/Windows child paths, unsafe entry names, natural ordering, Remote result failures, and paged text concatenation.
+- CI for this implementation batch has not yet been observed; do not claim it passes until the new Actions run completes.
