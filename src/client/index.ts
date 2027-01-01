@@ -13,6 +13,7 @@ import workbenchCss from'./styles/workbench.css';
 import {Terminal} from'@xterm/xterm';
 import {FitAddon} from'@xterm/addon-fit';
 import xtermCss from'@xterm/xterm/css/xterm.css';
+import {observeImeCommits} from'./terminal-ime.js';
 
 export const name=PLUGIN_ID;
 export const inject=['remote','sessions','slots','remote:workspaceFiles'];
@@ -81,6 +82,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let terminalFit:FitAddon|undefined;
   let terminalResizeObserver:ResizeObserver|undefined;
   let terminalDataSubscription:{dispose():void}|undefined;
+  let terminalImeSubscription:{dispose():void}|undefined;
   let terminalGestureAt=Number.NEGATIVE_INFINITY;
   let terminalGestureAbort:AbortController|undefined;
   let terminalInstanceCounter=0;
@@ -92,7 +94,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(tab==='terminal'&&!terminalView)startTerminal();
   };
   const stopTerminalView=()=>{
-   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalGestureAbort?.abort();terminalGestureAbort=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalRevision=0;
+   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalImeSubscription?.dispose();terminalImeSubscription=undefined;terminalGestureAbort?.abort();terminalGestureAbort=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalRevision=0;
   };
   const renderTerminal=()=>{
    if(!terminalView)return;
@@ -123,6 +125,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     terminalGestureAbort=new AbortController();
     for(const type of ['keydown','beforeinput','paste','compositionend','drop','mousedown','touchstart'])terminalScreen.addEventListener(type,markGesture,{capture:true,passive:true,signal:terminalGestureAbort.signal});
     terminalDataSubscription=emulator.onData(data=>{const typed=performance.now()-terminalGestureAt<250&&!['\\x1b[I','\\x1b[O'].includes(data);terminalView?.write(data,typed);});
+    terminalImeSubscription=observeImeCommits(emulator,terminalScreen);
     const resize=()=>{if(!terminalFit||!terminalEmulator||terminalScreen.clientWidth===0||terminalScreen.clientHeight===0)return;try{terminalFit.fit();terminalView?.resize(terminalEmulator.cols,terminalEmulator.rows);}catch{/* The panel may be between hidden and visible layout states. */}};
     terminalResizeObserver=new ResizeObserver(resize);terminalResizeObserver.observe(terminalScreen);requestAnimationFrame(resize);
     terminalUnsubscribe=terminalView.state.subscribe(renderTerminal);
