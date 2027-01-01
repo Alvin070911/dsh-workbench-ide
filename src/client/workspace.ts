@@ -47,8 +47,8 @@ export function unwrapRemote<T>(result: RemoteResultLike<T>): T {
 
 /** Convert a Host-provided absolute file path to a workspace-relative wire path. */
 export function workspaceRelativePath(root: string, absolutePath: string): string {
-  const windows = /^[A-Za-z]:[\\/]/u.test(root) || root.startsWith('\\\\\\\\');
-  const separator = windows ? '\\\\' : '/';
+  const windows = /^[A-Za-z]:[\\/]/u.test(root) || root.startsWith('\\\\');
+  const separator = windows ? '\\' : '/';
   const base = root.replace(/[\\\\/]+$/u, '');
   const candidate = absolutePath.replace(/[\\\\/]+$/u, '');
   const prefix = base + separator;
