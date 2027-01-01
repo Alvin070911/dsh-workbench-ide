@@ -655,3 +655,21 @@ test('workspace content search detects a file version change between pages', asy
   assert.equal(result.matches.length, 0);
   assert.equal(result.truncated, true);
 });
+
+import {EditorState} from '@codemirror/state';
+import {javascript} from '@codemirror/lang-javascript';
+import {json} from '@codemirror/lang-json';
+import {collectSyntaxDiagnostics} from '../dist/client/client/editor/diagnostics.js';
+test('Problems extracts JavaScript and TypeScript parser error nodes with source locations',()=>{
+  const state=EditorState.create({doc:'const = ;',extensions:[javascript({typescript:true})]});
+  const diagnostics=collectSyntaxDiagnostics(state);
+  assert.ok(diagnostics.length>0);
+  assert.equal(diagnostics[0].line,1);
+  assert.ok(diagnostics[0].column>0);
+});
+test('Problems extracts JSON parser error nodes',()=>{
+  const state=EditorState.create({doc:'{"value":}',extensions:[json()]});
+  const diagnostics=collectSyntaxDiagnostics(state);
+  assert.ok(diagnostics.length>0);
+  assert.equal(diagnostics[0].line,1);
+});
