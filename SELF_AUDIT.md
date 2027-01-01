@@ -2,7 +2,7 @@
 
 ## Latest status — 2027-01-01: P0/P1 hardening and expanded P2 workbench
 
-**P0 guarded-save code and generated Remote wiring are present, but real DSH Host/Client profile acceptance is still external and unverified. P1 now also rejects unknown policies during rename/delete and has regression coverage. P2 adds bounded workspace name search, Session/root-scoped preference persistence, restorable tabs/expanded directories, panel-width controls, theme selection and core English/Simplified Chinese labels.** CI success is not proof that an actual DSH profile loaded the Host Remote, Client Remote or sandbox provider.
+**P0 guarded-save code and generated Remote wiring are present, but real DSH Host/Client profile acceptance is still external and unverified. P1 now also rejects unknown policies during rename/delete and has regression coverage. P2 adds bounded workspace name and content search, Session/root-scoped preference persistence, restorable tabs/expanded directories, panel-width controls, theme selection and core English/Simplified Chinese labels.** CI success is not proof that an actual DSH profile loaded the Host Remote, Client Remote or sandbox provider.
 
 ### P0 gate
 - Typert generator, Host service, Session lookup projection, Client mount, guarded save and UI code are present.
@@ -22,7 +22,7 @@
 - Real CodeMirror 6 mount with language modes for JS/TS, JSON, HTML, CSS, Markdown and Python; read-only until Host capability probe succeeds.
 - Multiple tabs keep independent SaveCoordinator buffers and in-flight requests; each dirty tab is visibly marked.
 - Add read-only Diff review, undo/redo, line numbers, line wrapping, font-size controls, current-directory filtering and refresh.
-- Add recursive workspace file/folder name search with explicit directory/entry/depth limits, abort handling and no file-content reads.
+- Add recursive workspace file/folder name search with explicit directory/entry/depth limits and abort handling. Add bounded text-content search through official DSH workspace read pages with file/byte/match caps, binary skipping, page-progress validation and abort handling.
 - Persist tabs, active file, expanded directories, editor preferences, panel widths, theme and locale per Session + workspace root; include UI controls to change the panel widths, theme and locale.
 - Provide core English and Simplified Chinese translations for primary workbench controls.
 - Add opt-in IndexedDB local drafts (disabled by default), automatic same-version recovery and explicitly confirmed stale-draft restoration.
@@ -31,7 +31,7 @@
 
 ### Remaining P2/P3 work
 - New file, rename and delete are implemented through guarded Host APIs and the pinned DSH `writeText`/`moveFile`/`deleteFile` contracts. Directory creation is unavailable because the pinned DSH `FileSystem` exposes no directory-creation primitive; no Node filesystem bypass is used.
-- Directory creation remains unavailable because the pinned DSH FileSystem API has no directory creation method. Search currently matches names only, not file contents; some transient status/error messages are not translated yet.
+- Directory creation remains unavailable because the pinned DSH FileSystem API has no directory creation method. Content search is bounded and intentionally skips known-large and binary files; some transient status/error messages are not translated yet.
 - Git, managed Terminal, Problems, LSP, Trajectory and broader Session controls.
 
 ### Verification boundary
