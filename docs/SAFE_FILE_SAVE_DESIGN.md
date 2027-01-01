@@ -50,7 +50,7 @@ The Host requires the sandbox-enforcing filesystem backend. Plain `dsh-fs-local`
 3. Client edits a local buffer. The `SaveCoordinator` serializes saves, snapshots the submitted content, and keeps newer edits dirty while a prior snapshot is in flight.
 4. Client sends Session ID, relative path, content, and expected version through the generated Remote.
 5. Host re-resolves the Session policy, verifies the Client's expected workspace root still matches, and validates the request.
-6. Host rejects stale/different workspace roots, absolute paths, NUL bytes, backslash ambiguity, empty/dot/traversal segments, final symlinks, non-regular files, and targets outside the canonical Session workspace.
+6. Host rejects stale/different workspace roots, absolute paths, NUL bytes, backslash ambiguity, empty/dot/traversal segments, final and intermediate symlinks, non-directory parent segments, non-regular files, and targets outside the canonical Session workspace.
 7. Host checks current file state and calls DSH `ctx.fs.writeText()`:
    - missing file + null expected version: `createIfAbsent`;
    - existing file + matching opaque version: `replaceIfVersion`.
@@ -64,7 +64,7 @@ The Host requires the sandbox-enforcing filesystem backend. Plain `dsh-fs-local`
 - States: empty, clean, dirty, saving, conflict, error.
 - Session/file navigation asks before discarding dirty, saving, conflicted, or failed buffers.
 - Cancel/navigation invalidates stale responses; the save coordinator does not apply old Session results to the new document.
-- Current editor is a native textarea. CodeMirror 6 integration is a later P2 task.
+- Current editor is CodeMirror 6 with one coordinator per open tab, file-type language extensions, undo/redo, wrapping, font-size controls and read-only Diff view.
 
 ## Tests in CI
 
@@ -75,7 +75,10 @@ Current automated coverage includes:
 - invalid Session identity denied;
 - workspace-relative path conversion, including Windows separators, plus case-aware Client/Host workspace-root binding;
 - absolute/traversal/NUL/backslash path rejection;
-- final symlink and non-regular file rejection;
+- final and intermediate symlink rejection, non-directory parent rejection, and reliance on the sandbox backend as the final TOCTOU fence;
+- Session policy re-resolution immediately before write and workspace-root change rejection;
+- well-formed UTF-8 text validation, binary NUL rejection and a 2 MiB encoded-byte limit;
+- create/update contention, simultaneous same-name create, deletion after read, post-preflight sandbox denial and cancellation after filesystem inspection;
 - canonical workspace containment;
 - create-only and replace-if-version semantics;
 - stale version conflict;
