@@ -519,3 +519,13 @@ test('guarded delete does not follow a symbolic link', async () => {
   );
 });
 
+
+
+import { localDraftKey } from '../dist/client/client/editor/drafts.js';
+test('local draft identity is isolated by Session, workspace and path', () => {
+  const first = localDraftKey('session-a', '/workspace', 'src/app.ts');
+  assert.equal(first, localDraftKey('session-a', '/workspace', 'src/app.ts'));
+  assert.notEqual(first, localDraftKey('session-b', '/workspace', 'src/app.ts'));
+  assert.notEqual(first, localDraftKey('session-a', '/workspace-other', 'src/app.ts'));
+  assert.notEqual(first, localDraftKey('session-a', '/workspace', 'src/other.ts'));
+});
