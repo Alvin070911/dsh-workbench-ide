@@ -95,7 +95,7 @@ export async function apply(ctx:any):Promise<void>{
   const mayLeaveFile=()=>!hasUnsaved()||window.confirm('Discard the unsaved changes in the current file?');
   const openFile=async(path:string,append=false)=>{
    if(!activeSessionId)return;
-   if(!append&&path!==selectedFile&&!mayLeaveFile())return;
+   if(!append&&hasUnsaved()&&!mayLeaveFile())return;
    if(!append){saveButton.disabled=true;saveState.textContent='Loading file…';loadedVersion=undefined;}
    readController?.abort();
    const controller=track();readController=controller;
