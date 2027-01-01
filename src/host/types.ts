@@ -55,3 +55,16 @@ export interface GuardedDeleteRequest {
   expectedVersion: string;
 }
 export interface GuardedDeleteResult { deleted: true }
+
+
+export type LspOperation = 'goToDefinition' | 'findReferences' | 'goToImplementation' | 'hover';
+export interface LspPosition { line: number; character: number }
+export interface WorkspaceLspQueryRequest {
+  workspaceRoot: string;
+  filePath: string;
+  operation: LspOperation;
+  position: LspPosition;
+}
+export type WorkspaceLspQueryResult =
+  | { kind: 'locations'; locations: readonly { uri: string; range: { start: LspPosition; end: LspPosition } }[]; resolvedWorkspaceUri: string }
+  | { kind: 'hover'; hover: { contents: string; range?: { start: LspPosition; end: LspPosition } } | null };
