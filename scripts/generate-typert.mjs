@@ -23,6 +23,7 @@ const upstream = join(workspace, 'deepseek-harness');
 const packageName = 'dsh-workbench-ide';
 const packageRoot = join(workspace, 'packages', packageName);
 const protocolRoot = join(workspace, 'packages', 'dsh-typert-protocol');
+const sessionRoot = join(workspace, 'packages', 'dsh-session');
 const linkType = process.platform === 'win32' ? 'junction' : 'dir';
 
 function runGit(args) {
@@ -99,6 +100,31 @@ export declare function Remote<This extends object, Args extends unknown[], Resu
 export declare function Remote(exportName: string): RemoteDecorator;
 `);
 
+  mkdirSync(join(sessionRoot, 'src'), { recursive: true });
+  writeFileSync(join(sessionRoot, 'package.json'), JSON.stringify({
+    name: '@deepseek-ai/dsh-session',
+    type: 'module',
+    exports: { '.': './src/index.ts' },
+  }, null, 2) + '\\n');
+  // Compile-time lookup projection only. The runtime package remains DSH's real
+  // dsh-session module; this workspace registration lets Typert resolve the
+  // Session -> SessionId lookup without treating an npm dependency as a package
+  // in its analyzed workspace.
+  writeFileSync(join(sessionRoot, 'src', 'index.ts'), `
+import type { TypertLookup } from '@deepseek-ai/dsh-typert-protocol';
+export type SessionId = string;
+export interface Session { readonly id: SessionId }
+declare module '@deepseek-ai/dsh-typert-protocol' {
+  interface TypertLookupMap {
+    session: TypertLookup<Session, SessionId>;
+  }
+}
+`);
+  writeFileSync(join(sessionRoot, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: { ...compilerOptions, composite: true, noEmit: true },
+    include: ['src/**/*.ts'],
+  }, null, 2) + '\\n');
+
   const compilerOptions = {
     target: 'ES2024',
     module: 'NodeNext',
@@ -128,12 +154,14 @@ export declare function Remote(exportName: string): RemoteDecorator;
       baseUrl: '.',
       paths: {
         '@deepseek-ai/dsh-typert-protocol': ['packages/dsh-typert-protocol/src/index.ts'],
+        '@deepseek-ai/dsh-session': ['packages/dsh-session/src/index.ts'],
       },
     },
     files: [],
     references: [
       { path: `./packages/${packageName}/tsconfig.json` },
       { path: './packages/dsh-typert-protocol/tsconfig.json' },
+      { path: './packages/dsh-session/tsconfig.json' },
     ],
   }, null, 2) + '\n');
 
