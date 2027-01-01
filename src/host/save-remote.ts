@@ -1,8 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Session } from '@deepseek-ai/dsh-session';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
-import { probeWorkspaceSave, saveWorkspaceFile } from './save.js';
-import type { GuardedSaveCapability, GuardedSaveRequest, GuardedSaveResult } from 'dsh-workbench-ide/types';
+import { probeWorkspaceSave, saveWorkspaceFile, renameWorkspaceFile, deleteWorkspaceFile } from './save.js';
+import type { GuardedSaveCapability, GuardedSaveRequest, GuardedSaveResult, GuardedRenameRequest, GuardedRenameResult, GuardedDeleteRequest, GuardedDeleteResult } from 'dsh-workbench-ide/types';
 
 /**
  * Session-scoped guarded file mutation exposed only through the generated Typert Remote.
@@ -29,5 +29,14 @@ export class WorkspaceSaveService extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<GuardedSaveResult> {
     return saveWorkspaceFile(this.ctx, session, request, signal);
+  }
+  @Remote('rename')
+  async rename(session: Session, request: GuardedRenameRequest, signal?: AbortSignal): Promise<GuardedRenameResult> {
+    return renameWorkspaceFile(this.ctx, session, request, signal);
+  }
+
+  @Remote('delete')
+  async delete(session: Session, request: GuardedDeleteRequest, signal?: AbortSignal): Promise<GuardedDeleteResult> {
+    return deleteWorkspaceFile(this.ctx, session, request, signal);
   }
 }
