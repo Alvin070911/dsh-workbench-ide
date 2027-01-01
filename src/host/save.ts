@@ -351,7 +351,7 @@ export async function renameWorkspaceFile(
     let current;
     try { current = initial.sandboxPolicy.resolve({ session }); }
     catch { return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy changed or became unavailable before rename.'); }
-    if (!current || current.mode === 'read-only' || !sameWorkspaceRoot(current.workspaceRoot, initial.policy.workspaceRoot)) {
+    if (!current || current.mode === 'read-only' || !current.workspaceRoot || !sameWorkspaceRoot(current.workspaceRoot, initial.policy.workspaceRoot)) {
       return fail(current?.mode === 'read-only' ? 'FS_SANDBOX_DENIED' : 'FS_STALE_VERSION', 'The Session policy changed before rename.');
     }
     signal?.throwIfAborted();
