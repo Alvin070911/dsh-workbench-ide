@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Session } from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-fs';
 import type {} from '@deepseek-ai/dsh-sandbox-policy';
-import type { GuardedSaveCode, GuardedSaveRequest, GuardedSaveResult } from './types.js';
+import type { GuardedSaveCapability, GuardedSaveCode, GuardedSaveRequest, GuardedSaveResult } from './types.js';
 export type { GuardedSaveCode, GuardedSaveRequest, GuardedSaveResult } from './types.js';
 
 export class GuardedSaveError extends Error {
@@ -35,6 +35,43 @@ function errorCode(error: unknown): string | undefined {
   if (!error || typeof error !== 'object') return undefined;
   const code = (error as { code?: unknown }).code;
   return typeof code === 'string' ? code : undefined;
+}
+
+/**
+ * Read-only capability probe used by the Client before it enables editing.
+ * The save operation independently resolves and enforces the policy again.
+ */
+export function probeWorkspaceSave(ctx: Context, session: Session): GuardedSaveCapability {
+  let fs: Context['fs'] | undefined;
+  let sandboxPolicy: Context['sandboxPolicy'] | undefined;
+  try {
+    fs = ctx.fs;
+    sandboxPolicy = ctx.sandboxPolicy;
+  } catch {
+    return { enabled: false, code: 'FS_SANDBOX_UNAVAILABLE', reason: 'The DSH sandbox-enforcing filesystem is unavailable.' };
+  }
+  const sandboxMode = fs?.sandboxMode;
+  if (!fs || !sandboxMode || !['read-only', 'workspace-write', 'danger-full-access'].includes(sandboxMode) || !sandboxPolicy) {
+    return { enabled: false, code: 'FS_SANDBOX_UNAVAILABLE', reason: 'The DSH sandbox-enforcing filesystem is unavailable.' };
+  }
+  if (!session || typeof session.id !== 'string' || !session.id) {
+    return { enabled: false, code: 'FS_SANDBOX_DENIED', reason: 'A Host-resolved Session identity is required.' };
+  }
+  try {
+    const policy = sandboxPolicy.resolve({ session });
+    if (!policy || !['read-only', 'workspace-write', 'danger-full-access'].includes(policy.mode)) {
+      return { enabled: false, code: 'FS_SANDBOX_DENIED', reason: 'The DSH sandbox policy could not be verified.' };
+    }
+    if (policy.mode === 'read-only') {
+      return { enabled: false, code: 'FS_SANDBOX_DENIED', mode: policy.mode, reason: 'The current DSH Session policy is read-only.' };
+    }
+    if (!policy.workspaceRoot || !isAbsolute(policy.workspaceRoot) || policy.workspaceRoot.includes('\\0')) {
+      return { enabled: false, code: 'FS_SANDBOX_DENIED', mode: policy.mode, reason: 'The Session workspace root is invalid.' };
+    }
+    return { enabled: true, mode: policy.mode };
+  } catch {
+    return { enabled: false, code: 'FS_SANDBOX_DENIED', reason: 'The DSH sandbox policy could not be resolved for this Session.' };
+  }
 }
 
 /**
