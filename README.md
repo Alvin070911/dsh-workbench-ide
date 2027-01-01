@@ -46,3 +46,8 @@ Client 入口依据：官方 Client Modules 文档要求 `dsh.client`（`platfor
 ## License
 
 MIT，发布前由仓库所有者最终确认；若需私有未授权分发，将 package license 与 LICENSE 同步设为 UNLICENSED。
+
+
+## 文件保存安全边界
+
+当前 Explorer 仍为只读。DSH 的 `workspaceFiles` Remote 不提供写入；安全保存必须使用生成式 Typert Host Remote，并在 Host 端按 Session 解析 `ctx.sandboxPolicy`，通过 DSH 沙箱文件系统执行带版本保护的原子写入。不能用 Node `fs`、自定义裸 HTTP 写入端点或不带 `expected` 的 `ctx.fs.writeText` 代替。当前构建尚未接入 Typert Remote 生成流程，因此保存功能不会伪装成已实现。设计与验收门槛见 [`docs/SAFE_FILE_SAVE_DESIGN.md`](docs/SAFE_FILE_SAVE_DESIGN.md)。
