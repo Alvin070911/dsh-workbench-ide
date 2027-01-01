@@ -44,13 +44,14 @@ function errorCode(error: unknown): string | undefined {
 export function probeWorkspaceSave(ctx: Context, session: Session): GuardedSaveCapability {
   let fs: Context['fs'] | undefined;
   let sandboxPolicy: Context['sandboxPolicy'] | undefined;
+  let sandboxMode: string | undefined;
   try {
     fs = ctx.fs;
     sandboxPolicy = ctx.sandboxPolicy;
+    sandboxMode = fs?.sandboxMode;
   } catch {
     return { enabled: false, code: 'FS_SANDBOX_UNAVAILABLE', reason: 'The DSH sandbox-enforcing filesystem is unavailable.' };
   }
-  const sandboxMode = fs?.sandboxMode;
   if (!fs || !sandboxMode || !['read-only', 'workspace-write', 'danger-full-access'].includes(sandboxMode) || !sandboxPolicy) {
     return { enabled: false, code: 'FS_SANDBOX_UNAVAILABLE', reason: 'The DSH sandbox-enforcing filesystem is unavailable.' };
   }
@@ -88,13 +89,14 @@ export async function saveWorkspaceFile(
 
   let fs: Context['fs'] | undefined;
   let sandboxPolicy: Context['sandboxPolicy'] | undefined;
+  let sandboxMode: string | undefined;
   try {
     fs = ctx.fs;
     sandboxPolicy = ctx.sandboxPolicy;
+    sandboxMode = fs?.sandboxMode;
   } catch {
     return fail('FS_SANDBOX_UNAVAILABLE', 'The DSH sandbox-enforcing filesystem is unavailable.');
   }
-  const sandboxMode = fs?.sandboxMode;
   if (!fs || !sandboxMode || !['read-only', 'workspace-write', 'danger-full-access'].includes(sandboxMode) || !sandboxPolicy) {
     return fail('FS_SANDBOX_UNAVAILABLE', 'The DSH sandbox-enforcing filesystem is unavailable.');
   }
@@ -106,7 +108,12 @@ export async function saveWorkspaceFile(
     return fail('FS_INVALID_PATH', 'The save request is malformed.');
   }
 
-  const policy = sandboxPolicy.resolve({ session });
+  let policy: ReturnType<Context['sandboxPolicy']['resolve']>;
+  try {
+    policy = sandboxPolicy.resolve({ session });
+  } catch {
+    return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy could not be resolved for this Session.');
+  }
   if (!policy || !['read-only', 'workspace-write', 'danger-full-access'].includes(policy.mode)) {
     return fail('FS_SANDBOX_DENIED', 'The DSH sandbox policy could not be verified.');
   }
