@@ -15,7 +15,7 @@ The implementation is pinned to DSH source tag `dsh-v0.4.0-rc.2`; do not widen t
 - Host service: `WorkspaceSaveService`, registered through Cordis and described by generated `./typert`.
 - Client contribution: generated `./remote`, mounted through `ctx.remote.$mount(TYPERT_REMOTE)`.
 - Public Remote payload types live at the package's non-root `./types` type subpath.
-- Session identity: the Remote method accepts DSH `Session` as a Typert lookup. The Gateway resolves the actual Session on Host; Client-supplied cwd/root is never authoritative.
+- Session identity: the Remote method accepts DSH `Session` as a Typert lookup. The Gateway resolves the actual Session on Host. Client also sends the workspace root from its read snapshot as an expected-root assertion only; Host compares it with the current policy root and never uses the Client value to resolve a filesystem path.
 
 ## Generator pipeline
 
@@ -49,8 +49,8 @@ The Host requires the sandbox-enforcing filesystem backend. Plain `dsh-fs-local`
 2. Client converts the selected absolute path into a workspace-relative POSIX path.
 3. Client edits a local buffer. The `SaveCoordinator` serializes saves, snapshots the submitted content, and keeps newer edits dirty while a prior snapshot is in flight.
 4. Client sends Session ID, relative path, content, and expected version through the generated Remote.
-5. Host re-resolves the Session policy and validates the request.
-6. Host rejects absolute paths, NUL bytes, backslash ambiguity, empty/dot/traversal segments, final symlinks, non-regular files, and targets outside the canonical Session workspace.
+5. Host re-resolves the Session policy, verifies the Client's expected workspace root still matches, and validates the request.
+6. Host rejects stale/different workspace roots, absolute paths, NUL bytes, backslash ambiguity, empty/dot/traversal segments, final symlinks, non-regular files, and targets outside the canonical Session workspace.
 7. Host checks current file state and calls DSH `ctx.fs.writeText()`:
    - missing file + null expected version: `createIfAbsent`;
    - existing file + matching opaque version: `replaceIfVersion`.
@@ -73,7 +73,7 @@ Current automated coverage includes:
 - sandbox backend missing/unknown mode fails closed;
 - read-only Session policy denied;
 - invalid Session identity denied;
-- workspace-relative path conversion, including Windows separators;
+- workspace-relative path conversion, including Windows separators, plus case-aware Client/Host workspace-root binding;
 - absolute/traversal/NUL/backslash path rejection;
 - final symlink and non-regular file rejection;
 - canonical workspace containment;
@@ -88,7 +88,7 @@ These are deterministic unit tests with fake DSH context/filesystem adapters. Th
 
 ## Required real-runtime acceptance
 
-Run against a DSH `0.4.0-rc.2` profile with API Gateway, Typert loader, Session Controller, `dsh-fs-sandbox`, and sandbox policy enabled:
+Run against a DSH `0.4.0-rc.2` profile with API Gateway, API Remotes, Typert loader, Session Controller, Client UI Session/Slots, `dsh-fs-sandbox`, and sandbox policy enabled:
 
 1. Confirm Host loads generated `./typert` and Client mounts generated `./remote`.
 2. Confirm the Session lookup resolves the actual Session and rejects an unrelated Session.
