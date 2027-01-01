@@ -375,3 +375,55 @@ test('large diffs use a bounded prefix/suffix fallback', () => {
     { kind: 'same', text: 'tail' },
   ]);
 });
+
+test('sandbox backend remains the final fence for a symlink swapped in after Host preflight', async () => {
+  const { ctx, writes } = saveContext();
+  ctx.fs.writeText = async () => {
+    throw Object.assign(new Error('canonical target escaped after preflight'), { code: 'FS_SANDBOX_DENIED' });
+  };
+  await assert.rejects(
+    saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'folder/file.txt', content: 'x', expectedVersion: null }),
+    error => error.code === 'FS_SANDBOX_DENIED',
+  );
+  assert.equal(writes.length, 0);
+});
+
+test('concurrent clients updating the same opaque version cannot both publish', async () => {
+  const files = new Map([['/workspace/shared.txt', { type: 'file', version: 'v1' }]]);
+  const { ctx } = saveContext({ files });
+  let latestVersion = 'v1';
+  ctx.fs.stat = async target => {
+    const current = files.get(target.displayPath);
+    return current ? { ...current, version: latestVersion } : undefined;
+  };
+  ctx.fs.writeText = async (target, content, expected) => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (expected?.kind !== 'replaceIfVersion' || expected.version !== latestVersion) {
+      throw Object.assign(new Error('stale'), { code: 'FS_STALE_VERSION' });
+    }
+    latestVersion = 'v2';
+    files.set(target.displayPath, { type: 'file', version: latestVersion });
+    return { version: latestVersion };
+  };
+  const request = { workspaceRoot: '/workspace', path: 'shared.txt', content: 'client', expectedVersion: 'v1' };
+  const results = await Promise.allSettled([
+    saveWorkspaceFile(ctx, { id: 'session-1' }, request),
+    saveWorkspaceFile(ctx, { id: 'session-1' }, request),
+  ]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(results.filter(result => result.status === 'rejected' && result.reason.code === 'FS_STALE_VERSION').length, 1);
+});
+
+test('guarded save honors cancellation after filesystem inspection but before write', async () => {
+  const controller = new AbortController();
+  const { ctx, writes } = saveContext();
+  ctx.fs.stat = async () => {
+    controller.abort(new Error('cancel after stat'));
+    return undefined;
+  };
+  await assert.rejects(
+    saveWorkspaceFile(ctx, { id: 'session-1' }, { workspaceRoot: '/workspace', path: 'a.txt', content: 'x', expectedVersion: null }, controller.signal),
+  );
+  assert.equal(writes.length, 0);
+});
+
