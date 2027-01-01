@@ -9,7 +9,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { register } from 'tsx/esm/api';
+register();
 import { pathToFileURL } from 'node:url';
 
 const projectRoot = resolve(import.meta.dirname, '..');
@@ -32,12 +34,11 @@ try {
     throw new Error('Typert generation requires installed project dependencies (node_modules).');
   }
 
-  runGit(['clone', '--depth', '1', '--filter=blob:none', '--branch', upstreamTag, upstreamUrl, upstream]);
+  runGit(['clone', '--depth', '1', '--filter=blob:none', '--sparse', '--branch', upstreamTag, upstreamUrl, upstream]);
   const checkedOut = execFileSync('git', ['-C', upstream, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   if (checkedOut !== upstreamCommit) {
     throw new Error(`Unexpected DSH source revision: expected ${upstreamCommit}, received ${checkedOut}`);
   }
-  runGit(['-C', upstream, 'sparse-checkout', 'init', '--cone']);
   runGit(['-C', upstream, 'sparse-checkout', 'set', 'packages/typert/generator']);
   symlinkSync(join(projectRoot, 'node_modules'), join(upstream, 'node_modules'), linkType);
   symlinkSync(join(projectRoot, 'node_modules'), join(workspace, 'node_modules'), linkType);
