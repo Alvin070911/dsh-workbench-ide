@@ -103,8 +103,15 @@ export async function saveWorkspaceFile(
   signal?.throwIfAborted();
   const fs = ctx.fs;
   const sandboxPolicy = ctx.sandboxPolicy;
-  if (!fs || fs.sandboxMode === undefined || !sandboxPolicy) {
+  if (!fs || !['read-only', 'workspace-write', 'danger-full-access'].includes(fs.sandboxMode ?? '') || !sandboxPolicy) {
     return fail('FS_SANDBOX_UNAVAILABLE', 'The DSH sandbox-enforcing filesystem is unavailable.');
+  }
+
+  if (!session || typeof (session as { id?: unknown }).id !== 'string' || !(session as { id: string }).id) {
+    return fail('FS_SANDBOX_DENIED', 'A Host-resolved Session identity is required.');
+  }
+  if (!request || typeof request !== 'object') {
+    return fail('FS_INVALID_PATH', 'The save request is malformed.');
   }
 
   const policy = sandboxPolicy.resolve({ session });
