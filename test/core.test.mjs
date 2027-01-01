@@ -636,3 +636,22 @@ test('workspace content search aborts between directory and file operations', as
     async () => ({ entries: [{ name: 'a.txt', type: 'file' }], truncated: false }),
     async () => { controller.abort(); throw new Error('aborted'); }, controller.signal));
 });
+
+
+test('workspace content search skips NUL-marked binary files without reporting a false truncation', async () => {
+  const result = await searchWorkspaceContent('/work', 'needle',
+    async () => ({ entries: [{ name: 'image.bin', type: 'file' }], truncated: false }),
+    async (_path, offset) => ({ version: 'v1', offset, text: 'binary' + String.fromCharCode(0) + 'data', lines: 1, eof: true }));
+  assert.equal(result.matches.length, 0);
+  assert.equal(result.truncated, false);
+});
+
+test('workspace content search detects a file version change between pages', async () => {
+  const result = await searchWorkspaceContent('/work', 'needle',
+    async () => ({ entries: [{ name: 'changing.txt', type: 'file' }], truncated: false }),
+    async (_path, offset) => offset === 0
+      ? { version: 'v1', offset, text: 'first\\n', lines: 1, eof: false }
+      : { version: 'v2', offset, text: 'needle', lines: 1, eof: true });
+  assert.equal(result.matches.length, 0);
+  assert.equal(result.truncated, true);
+});
