@@ -2,7 +2,7 @@
 # hardGuardCommands are preliminary screening only, never a sandbox or approval replacement.
 - id: dsh-workbench-ide
   name: dsh-workbench-ide
-  inject: [connection, webServer]
+  inject: [connection, webServer, fs, sandboxPolicy]
   config:
     defaultMode: ide
     restoreLayoutSnapshot: true
