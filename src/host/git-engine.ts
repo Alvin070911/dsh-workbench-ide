@@ -14,6 +14,11 @@ interface SubprocessLike{
 interface SandboxLike{
  confine(argv:readonly string[],policy:SandboxPolicy,signal?:AbortSignal):Promise<{argv:string[];enforcement:'full'|'partial'}>;
 }
+interface ApprovalAgentLike{session:Session}
+interface AgentRegistryLike{list():ApprovalAgentLike[]}
+interface ApprovalLike{
+ request(request:{agent:ApprovalAgentLike;toolName:string;reason:string;signal?:AbortSignal}):Promise<'allowed-once'|'rejected'|'cancelled'|'unavailable'>;
+}
 interface FileSystemLike{
  resolve(path:string,options?:{cwd?:string;signal?:AbortSignal}):Promise<any>;
  contains(parent:any,child:any):boolean;
@@ -24,6 +29,8 @@ interface PolicyLike{
 export interface GitEngineContext{
  subprocess:SubprocessLike;
  sandbox?:SandboxLike;
+ approval?:ApprovalLike;
+ agents?:AgentRegistryLike;
  fs:FileSystemLike;
  sandboxPolicy:PolicyLike;
 }
@@ -47,7 +54,8 @@ interface PendingProposal{
  token:string;
  sessionId:string;
  workspaceRoot:string;
- action:'stage-all'|'commit-staged';
+ action:'stage-tracked'|'commit-staged';
+ approved:boolean;
  fingerprint:string;
  branchRef:string;
  head:string;
@@ -67,7 +75,7 @@ function ensureString(value:unknown,label:string):string{
  return value;
 }
 function countChanged(status:string):number{
- return status.split(/\r?\n/u).filter(line=>line.length>2&&!line.startsWith('##')).length;
+ return status.split(/\r?\n/u).filter(line=>line.length>2&&!line.startsWith('##')&&!line.startsWith('??')).length;
 }
 function fingerprint(values:readonly string[]):string{
  return createHash('sha256').update(values.join('\0'),'utf8').digest('hex');
@@ -91,8 +99,11 @@ function validateBranchRef(ref:string):string{
 export class WorkspaceGitController{
  private readonly proposals=new Map<string,PendingProposal>();
  private sandbox:SandboxLike|undefined;
- constructor(private readonly ctx:GitEngineContext){this.sandbox=ctx.sandbox;}
+ private approval:ApprovalLike|undefined;
+ private agents:AgentRegistryLike|undefined;
+ constructor(private readonly ctx:GitEngineContext){this.sandbox=ctx.sandbox;this.approval=ctx.approval;this.agents=ctx.agents;}
  setSandbox(sandbox:SandboxLike|undefined):void{this.sandbox=sandbox;}
+ setApproval(approval:ApprovalLike|undefined,agents:AgentRegistryLike|undefined):void{this.approval=approval;this.agents=agents;}
 
  async inspect(session:Session,signal?:AbortSignal):Promise<WorkspaceGitSnapshot>{
   const access=await this.openAccess(session,signal);
@@ -109,16 +120,34 @@ export class WorkspaceGitController{
   const state=await this.capture(access,signal);
   this.assertCompletePreview(state);
   if(!state.isRepository)return fail('The Session working directory is not a Git repository.');
-  if(state.changedCount===0)return fail('There are no unstaged, staged, or untracked changes to stage.');
-  const proposal=this.createProposal(access,session,'stage-all',state);
+  if(state.changedCount===0)return fail('There are no tracked changes to stage; untracked files are intentionally left unstaged.');
+  if(this.hasBinaryDiff(state.diff))return fail('Binary file changes cannot be staged from this preview because their contents are not human-readable here.');
+  const proposal=this.createProposal(access,session,'stage-tracked',state);
   return{
-   token:proposal.token,expiresAt:proposal.expiresAt,action:'stage-all',branch:state.branch,
+   token:proposal.token,expiresAt:proposal.expiresAt,action:'stage-tracked',branch:state.branch,
    changedCount:state.changedCount,status:state.status,diff:state.diff,stagedDiff:state.stagedDiff,
   };
  }
 
+ async approveStage(session:Session,token:string,signal?:AbortSignal):Promise<{approved:true}>{
+  const proposal=this.getProposal(session,token,'stage-tracked');
+  const access=await this.openAccess(session,signal);
+  this.assertWorkspaceWritable(access);
+  if(access.cwd!==proposal.workspaceRoot)return fail('The Session workspace changed after preview; prepare Stage again.');
+  await this.verifyFullSandbox(access,signal);
+  await this.assertRepositoryBoundary(access,signal);
+  await this.assertNoConfiguredFilters(access,signal);
+  const state=await this.capture(access,signal);
+  this.assertCompletePreview(state);
+  if(this.hasBinaryDiff(state.diff))return fail('Binary file changes cannot be staged from this preview.');
+  if(state.fingerprint!==proposal.fingerprint)return fail('Git status or diff changed after preview; review and prepare Stage again.');
+  await this.requestHumanApproval(session,'workspaceGit.stage',this.approvalReason('Stage tracked changes',access,state),signal);
+  proposal.approved=true;
+  return{approved:true};
+ }
+
  async stage(session:Session,token:string,signal?:AbortSignal):Promise<WorkspaceGitStageResult>{
-  const proposal=this.consumeProposal(session,token,'stage-all');
+  const proposal=this.consumeProposal(session,token,'stage-tracked');
   const access=await this.openAccess(session,signal);
   this.assertWorkspaceWritable(access);
   if(access.cwd!==proposal.workspaceRoot)return fail('The Session workspace changed after approval; prepare Stage again.');
@@ -127,8 +156,10 @@ export class WorkspaceGitController{
   await this.assertNoConfiguredFilters(access,signal);
   const current=await this.capture(access,signal);
   this.assertCompletePreview(current);
+  if(!proposal.approved)return fail('Stage requires a completed DSH user-approval request.');
   if(current.fingerprint!==proposal.fingerprint)return fail('Git status or diff changed after approval; review the latest changes and prepare Stage again.');
-  const result=await access.run(['add','--all','--','.'],{write:true,timeoutMs:15_000,maxBytes:128*1024});
+  if(this.hasBinaryDiff(current.diff))return fail('Binary file changes cannot be staged from this preview.');
+  const result=await access.run(['add','--update','--','.'],{write:true,timeoutMs:15_000,maxBytes:128*1024});
   if(result.exitCode!==0)return fail('git add failed: '+result.stderr.trim());
   const after=await this.capture(access,signal);
   if(after.branchRef!==proposal.branchRef||after.head!==proposal.head)return fail('The current branch or HEAD changed while Stage was running; refresh and review the index before continuing.');
@@ -146,12 +177,29 @@ export class WorkspaceGitController{
   if(!state.isRepository)return fail('The Session working directory is not a Git repository.');
   if(!state.branchRef)return fail('Commit is unavailable from a detached HEAD; switch to a local branch first.');
   if(!state.stagedDiff.trim())return fail('There are no staged changes to commit.');
+  if(this.hasBinaryDiff(state.stagedDiff))return fail('Binary staged changes cannot be committed from this preview because their contents are not human-readable here.');
   if(new TextEncoder().encode(state.stagedDiff).byteLength>COMMIT_PREVIEW_CAP)return fail('The staged diff is too large to approve safely in the current UI; reduce the staged changes first.');
   const proposal=this.createProposal(access,session,'commit-staged',state,identity);
   return{
    token:proposal.token,expiresAt:proposal.expiresAt,action:'commit-staged',branch:state.branch,
    changedCount:countChanged(state.stagedDiff),status:state.status,diff:state.diff,stagedDiff:state.stagedDiff,
   };
+ }
+
+ async approveCommit(session:Session,token:string,signal?:AbortSignal):Promise<{approved:true}>{
+  const proposal=this.getProposal(session,token,'commit-staged');
+  const access=await this.openAccess(session,signal);
+  this.assertWorkspaceWritable(access);
+  if(access.cwd!==proposal.workspaceRoot)return fail('The Session workspace changed after preview; prepare Commit again.');
+  await this.verifyFullSandbox(access,signal);
+  await this.assertRepositoryBoundary(access,signal);
+  const state=await this.capture(access,signal);
+  this.assertCompletePreview(state);
+  if(this.hasBinaryDiff(state.stagedDiff))return fail('Binary staged changes cannot be committed from this preview.');
+  if(state.fingerprint!==proposal.fingerprint)return fail('The staged index or branch changed after preview; review and prepare Commit again.');
+  await this.requestHumanApproval(session,'workspaceGit.commit',this.approvalReason('Commit staged changes',access,state,proposal.message),signal);
+  proposal.approved=true;
+  return{approved:true};
  }
 
  async commit(session:Session,token:string,signal?:AbortSignal):Promise<WorkspaceGitCommitResult>{
@@ -163,7 +211,9 @@ export class WorkspaceGitController{
   await this.assertRepositoryBoundary(access,signal);
   const current=await this.capture(access,signal);
   this.assertCompletePreview(current);
+  if(!proposal.approved)return fail('Commit requires a completed DSH user-approval request.');
   if(current.fingerprint!==proposal.fingerprint)return fail('The branch, HEAD, staged index, or working tree changed after approval; review and prepare Commit again.');
+  if(this.hasBinaryDiff(current.stagedDiff))return fail('Binary staged changes cannot be committed from this preview.');
   if(!current.stagedDiff.trim())return fail('The staged index is empty; nothing can be committed.');
   const branchRef=validateBranchRef(current.branchRef);
   const checked=await access.run(['check-ref-format',branchRef],{maxBytes:16*1024});
@@ -315,20 +365,46 @@ export class WorkspaceGitController{
   this.expireProposals();
   if(this.proposals.size>=MAX_PROPOSALS)return fail('Too many pending Git approvals; retry after earlier proposals expire.');
   const proposal:PendingProposal={
-   token:randomUUID(),sessionId:session.id,workspaceRoot:access.cwd,action,fingerprint:state.fingerprint,branchRef:state.branchRef,head:state.head,
+   token:randomUUID(),sessionId:session.id,workspaceRoot:access.cwd,action,approved:false,fingerprint:state.fingerprint,branchRef:state.branchRef,head:state.head,
    expiresAt:Date.now()+PROPOSAL_TTL_MS,...commit,
   };
   this.proposals.set(proposal.token,proposal);
   return proposal;
  }
- private consumeProposal(session:Session,token:string,action:PendingProposal['action']):PendingProposal{
+ private getProposal(session:Session,token:string,action:PendingProposal['action']):PendingProposal{
   if(typeof token!=='string'||!token)return fail('A one-time Git approval token is required.');
   const proposal=this.proposals.get(token);
   if(!proposal)return fail('The Git approval expired or has already been used; prepare the operation again.');
   if(proposal.expiresAt<Date.now()){this.proposals.delete(token);return fail('The Git approval expired; prepare the operation again.');}
   if(proposal.sessionId!==session.id||proposal.action!==action)return fail('The Git approval does not match this Session or operation.');
+  return proposal;
+ }
+ private consumeProposal(session:Session,token:string,action:PendingProposal['action']):PendingProposal{
+  const proposal=this.getProposal(session,token,action);
+  if(!proposal.approved)return fail('The operation has not been approved by the DSH user-approval service.');
   this.proposals.delete(token);
   return proposal;
+ }
+ private async requestHumanApproval(session:Session,toolName:string,reason:string,signal?:AbortSignal):Promise<void>{
+  signal?.throwIfAborted();
+  if(!this.approval||!this.agents)return fail('The DSH user-approval service and Agent Registry are unavailable; Git writes are disabled.');
+  const agent=this.agents.list().find(candidate=>candidate.session?.id===session.id);
+  if(!agent)return fail('No Agent is attached to this Session; request Git approval from an active Agent turn.');
+  let outcome:'allowed-once'|'rejected'|'cancelled'|'unavailable';
+  try{outcome=await this.approval.request({agent,toolName,reason,signal});}
+  catch(error){throw new Error('DSH user approval could not be requested (an active Agent turn is required): '+(error instanceof Error?error.message:String(error)));}
+  signal?.throwIfAborted();
+  if(outcome!=='allowed-once')return fail(outcome==='rejected'?'The user rejected the Git operation.':outcome==='cancelled'?'The Git approval request was cancelled.':'No DSH approval answerer is available; Git writes are disabled.');
+ }
+ private approvalReason(operation:string,access:GitAccess,state:GitState,message?:string):string{
+  const summary=[operation,'Session '+access.sessionId,'Workspace '+access.cwd,'Branch '+(state.branch||'(detached)'),'Tracked change entries '+state.changedCount,'State fingerprint '+state.fingerprint.slice(0,16)];
+  if(message)summary.push('Commit message: '+message);
+  summary.push('The full diff was shown in the Workbench Git panel before this native DSH approval request.');
+  if(state.status)summary.push('Status:\n'+state.status.slice(0,8*1024));
+  return summary.join('\n');
+ }
+ private hasBinaryDiff(diff:string):boolean{
+  return /^Binary files .* differ$/mu.test(diff)||/^GIT binary patch$/mu.test(diff);
  }
  private expireProposals():void{
   const now=Date.now();
