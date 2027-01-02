@@ -6,6 +6,9 @@
 
 - Client 依赖并注入 `@deepseek-ai/dsh-api-terminal-controller`，通过官方 `ctx.webTerminals` / `TerminalView` 使用 Session 终端；不自行启动 shell。
 - xterm.js 6 负责 ANSI/VT 序列解析、光标、滚动缓冲区和键盘输入。
+- 每个 Session 维护稳定的终端视图标识；新建/关闭后轮换标识，避免 DSH Client 返回已关闭的旧 TerminalView。
+- 关闭流程先等待 Host `TerminalView.close()` 成功，再调用 `webTerminals.close(sessionId, key, contentId, terminalId)`，让 DSH 清理内部 view 映射、本地 content binding 和关闭重试记录。
+- 窗口尺寸按 `TerminalEnvironment.maxCols/maxRows` 夹限；只读/Agent 控制状态会禁用 xterm stdin，并在只读状态下对齐 Host 终端尺寸。快照渲染先按 DSH `frame.info` 恢复列/行，再解析屏幕文本并确认帧。
 - FitAddon + ResizeObserver 将可见终端容器的列/行数回传到 `TerminalView.resize()`。
 - IME 组合输入补偿仅在 xterm 未发送已提交文本时转发，避免重复输入；终端的 `typed` 标记用于保留 DSH 对 Agent 终端控制权的语义。
 - 终端只在 DSH terminal-controller Client 服务可用时启动；服务缺失时显示不可用，不回退到任意 shell 执行。
@@ -14,7 +17,7 @@
 
 ## Problems / 语言诊断
 
-Problems 现在收集 CodeMirror 当前语言解析器的 error 节点，并在 JS/TS/JSX/TSX、JSON/JSONC、HTML/XML、CSS、Markdown、Python 等已配置语言模式中显示语法错误和行号；保存冲突/错误仍作为工作区问题显示。
+Problems 现在收集 CodeMirror 当前语言解析器的 error 节点，并在 JS/TS/JSX/TSX、JSON/JSONC、HTML/XML、CSS、Markdown、Python、Java、Go、Rust、PHP、SQL、YAML 等已配置语言模式中显示语法错误。每条解析错误提供行号/列号和精确光标跳转；保存冲突/错误仍作为工作区问题显示。
 
 这不是编译器或类型检查器：不会报告 TypeScript 类型错误、未定义符号、lint 规则、构建错误，也不会伪造 LSP diagnostics。需要这些语义诊断时，必须有提供相应诊断能力的编译器/LSP 服务；DSH 0.4.0-rc.2 的 `ctx.lsp` seam 目前只定义 Definition、References、Implementation、Hover 四种只读查询，没有 Diagnostics 操作。
 
@@ -74,7 +77,7 @@ DSH 的 LSP seam 与 Provider 是独立插件。工作台只通过 `ctx.lsp.quer
 | 尺寸 | 拖动面板及浏览器窗口 | 列/行正确同步，程序收到 resize |
 | IME | 中文、日文输入法连续组合、候选选择、回车提交 | 不丢字、不重复、不把未提交候选提前发送 |
 | 输入控制 | 方向键、Tab、Ctrl+C、粘贴 | 行为与正常终端一致 |
-| Problems | 在各语言文件中制造语法错误并修复 | 错误出现、定位正确、修复后消失 |
+| Problems | 在 JS/TS、JSON、Java、Go、Rust、YAML 等文件中制造语法错误并修复 | 错误出现、定位正确、修复后消失 |
 | LSP | 对 TS/Python 文件运行 Definition/References/Implementation/Hover | 命中正确 Provider，路径/行号跳转正确；无 Provider 时显示明确错误 |
 | Git 只读 | 检查普通仓库、无仓库、worktree、超大 diff | 只读展示；无仓库不误报；输出有上限 |
 | Git 写入门禁 | 检查 UI 与 Remote | Stage/Commit 不可调用，不存在绕过入口 |
