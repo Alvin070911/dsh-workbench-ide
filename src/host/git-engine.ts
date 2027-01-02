@@ -49,6 +49,8 @@ interface PendingProposal{
  workspaceRoot:string;
  action:'stage-all'|'commit-staged';
  fingerprint:string;
+ branchRef:string;
+ head:string;
  expiresAt:number;
  message?:string;
  authorName?:string;
@@ -106,7 +108,7 @@ export class WorkspaceGitController{
   this.assertCompletePreview(state);
   if(!state.isRepository)return fail('The Session working directory is not a Git repository.');
   if(state.changedCount===0)return fail('There are no unstaged, staged, or untracked changes to stage.');
-  const proposal=this.createProposal(access,session,'stage-all',state.fingerprint);
+  const proposal=this.createProposal(access,session,'stage-all',state);
   return{
    token:proposal.token,expiresAt:proposal.expiresAt,action:'stage-all',branch:state.branch,
    changedCount:state.changedCount,status:state.status,diff:state.diff,stagedDiff:state.stagedDiff,
@@ -127,6 +129,7 @@ export class WorkspaceGitController{
   const result=await access.run(['add','--all','--','.'],{write:true,timeoutMs:15_000,maxBytes:128*1024});
   if(result.exitCode!==0)return fail('git add failed: '+result.stderr.trim());
   const after=await this.capture(access,signal);
+  if(after.branchRef!==proposal.branchRef||after.head!==proposal.head)return fail('The current branch or HEAD changed while Stage was running; refresh and review the index before continuing.');
   return{operation:'stage-all',stagedCount:countChanged(after.status),snapshot:this.publicSnapshot(after)};
  }
 
@@ -140,10 +143,9 @@ export class WorkspaceGitController{
   this.assertCompletePreview(state);
   if(!state.isRepository)return fail('The Session working directory is not a Git repository.');
   if(!state.branchRef)return fail('Commit is unavailable from a detached HEAD; switch to a local branch first.');
-  if(!state.head)return fail('There is no existing HEAD commit; an initial commit is not supported by this UI yet.');
   if(!state.stagedDiff.trim())return fail('There are no staged changes to commit.');
   if(new TextEncoder().encode(state.stagedDiff).byteLength>COMMIT_PREVIEW_CAP)return fail('The staged diff is too large to approve safely in the current UI; reduce the staged changes first.');
-  const proposal=this.createProposal(access,session,'commit-staged',state.fingerprint,identity);
+  const proposal=this.createProposal(access,session,'commit-staged',state,identity);
   return{
    token:proposal.token,expiresAt:proposal.expiresAt,action:'commit-staged',branch:state.branch,
    changedCount:countChanged(state.stagedDiff),status:state.status,diff:state.diff,stagedDiff:state.stagedDiff,
@@ -176,13 +178,15 @@ export class WorkspaceGitController{
    GIT_AUTHOR_NAME:identity.authorName,GIT_AUTHOR_EMAIL:identity.authorEmail,
    GIT_COMMITTER_NAME:identity.authorName,GIT_COMMITTER_EMAIL:identity.authorEmail,
   };
-  const commitObject=await access.run(['-c','commit.gpgSign=false','commit-tree',treeId,'-p',current.head,'-F','-'],{
+  const commitTreeArgs=['-c','commit.gpgSign=false','commit-tree',treeId,...current.head?['-p',current.head]:[],'-F','-'];
+  const commitObject=await access.run(commitTreeArgs,{
    write:true,stdin:identity.message+'\n',extraEnv:env,timeoutMs:10_000,maxBytes:16*1024,
   });
   if(commitObject.exitCode!==0||commitObject.truncated)return fail('git commit-tree failed: '+commitObject.stderr.trim());
   const commitId=commitObject.stdout.trim();
   if(!/^[0-9a-f]{40,64}$/iu.test(commitId))return fail('Git returned an invalid commit object id.');
-  const updated=await access.run(['update-ref',branchRef,commitId,current.head],{write:true,timeoutMs:10_000,maxBytes:16*1024});
+  const expectedOld=current.head||'0'.repeat(treeId.length);
+  const updated=await access.run(['update-ref',branchRef,commitId,expectedOld],{write:true,timeoutMs:10_000,maxBytes:16*1024});
   if(updated.exitCode!==0)return fail('The branch moved before Commit could update it; no reference was changed. '+updated.stderr.trim());
   const after=await this.capture(access,signal);
   return{commit:commitId,branch:after.branch,snapshot:this.publicSnapshot(after)};
@@ -260,7 +264,14 @@ export class WorkspaceGitController{
   const config=await access.run(['config','--local','--includes','--name-only','--list'],{maxBytes:128*1024});
   signal?.throwIfAborted();
   if(config.exitCode!==0||config.truncated)return fail('Unable to verify repository Git filters; Stage is disabled.');
-  if(config.stdout.split(/\r?\n/u).some(key=>key.toLowerCase().startsWith('filter.')))return fail('Repository-defined Git clean/smudge filters are not allowed for guarded Stage.');
+  const keys=config.stdout.split(/\r?\n/u).map(key=>key.toLowerCase());
+  if(keys.some(key=>key.startsWith('filter.')))return fail('Repository-defined Git clean/smudge filters are not allowed for guarded Stage.');
+  if(keys.includes('extensions.worktreeconfig')){
+   const worktree=await access.run(['config','--worktree','--includes','--name-only','--list'],{maxBytes:128*1024});
+   signal?.throwIfAborted();
+   if(worktree.exitCode!==0||worktree.truncated)return fail('Unable to verify worktree-specific Git filters; Stage is disabled.');
+   if(worktree.stdout.split(/\r?\n/u).some(key=>key.toLowerCase().startsWith('filter.')))return fail('Worktree-specific Git filters are not allowed for guarded Stage.');
+  }
  }
  private async capture(access:GitAccess,signal?:AbortSignal):Promise<GitState>{
   const [boundary,status,branch,head,diff,stagedDiff]=await Promise.all([
@@ -296,11 +307,11 @@ export class WorkspaceGitController{
  private assertCompletePreview(state:GitState):void{
   if(state.truncated)return fail('Git output exceeded the safe preview limit; reduce the change set before continuing.');
  }
- private createProposal(access:GitAccess,session:Session,action:PendingProposal['action'],snapshotFingerprint:string,commit?:{message:string;authorName:string;authorEmail:string}):PendingProposal{
+ private createProposal(access:GitAccess,session:Session,action:PendingProposal['action'],state:GitState,commit?:{message:string;authorName:string;authorEmail:string}):PendingProposal{
   this.expireProposals();
   if(this.proposals.size>=MAX_PROPOSALS)return fail('Too many pending Git approvals; retry after earlier proposals expire.');
   const proposal:PendingProposal={
-   token:randomUUID(),sessionId:session.id,workspaceRoot:access.cwd,action,fingerprint:snapshotFingerprint,
+   token:randomUUID(),sessionId:session.id,workspaceRoot:access.cwd,action,fingerprint:state.fingerprint,branchRef:state.branchRef,head:state.head,
    expiresAt:Date.now()+PROPOSAL_TTL_MS,...commit,
   };
   this.proposals.set(proposal.token,proposal);
