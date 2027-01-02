@@ -174,7 +174,7 @@ export class WorkspaceGitController{
    GIT_COMMITTER_NAME:identity.authorName,GIT_COMMITTER_EMAIL:identity.authorEmail,
   };
   const commitObject=await access.run(['-c','commit.gpgSign=false','commit-tree',treeId,'-p',current.head,'-F','-'],{
-   write:true,stdin:identity.message+'\n',timeoutMs:10_000,maxBytes:16*1024,
+   write:true,stdin:identity.message+'\n',extraEnv:env,timeoutMs:10_000,maxBytes:16*1024,
   });
   if(commitObject.exitCode!==0||commitObject.truncated)return fail('git commit-tree failed: '+commitObject.stderr.trim());
   const commitId=commitObject.stdout.trim();
