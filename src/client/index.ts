@@ -14,6 +14,7 @@ import {Terminal} from'@xterm/xterm';
 import {FitAddon} from'@xterm/addon-fit';
 import xtermCss from'@xterm/xterm/css/xterm.css';
 import {observeImeCommits} from'./terminal-ime.js';
+import {SessionTerminalRegistry} from'./terminal-instance.js';
 
 export const name=PLUGIN_ID;
 export const inject=['remote','sessions','slots','remote:workspaceFiles'];
@@ -85,8 +86,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   let terminalImeSubscription:{dispose():void}|undefined;
   let terminalGestureAt=Number.NEGATIVE_INFINITY;
   let terminalGestureAbort:AbortController|undefined;
-  let terminalInstanceCounter=0;
-  const terminalInstances=new Map<string,number>();
+  let terminalEpoch=0;
+  const terminalInstances=new SessionTerminalRegistry();
   const showBottomPanel=(tab:'terminal'|'problems'|'lsp'|'git')=>{
    bottomPanel.hidden=false;terminalPanel.hidden=tab!=='terminal';problemsPanel.hidden=tab!=='problems';lspPanel.hidden=tab!=='lsp';gitPanel.hidden=tab!=='git';
    root.querySelectorAll<HTMLButtonElement>('[data-bottom-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.bottomTab===tab)));
@@ -94,19 +95,20 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(tab==='terminal'&&!terminalView)startTerminal();
   };
   const stopTerminalView=()=>{
+   terminalEpoch++;
    terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalImeSubscription?.dispose();terminalImeSubscription=undefined;terminalGestureAbort?.abort();terminalGestureAbort=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalRevision=0;
   };
-  const renderTerminal=()=>{
-   if(!terminalView)return;
-   const state=terminalView.state.getSnapshot();
+  const renderTerminal=(view:any)=>{
+   if(!view||terminalView!==view)return;
+   const state=view.state.getSnapshot();
    terminalState.textContent=state.phase+(state.error?': '+state.error:'');
    const render=state.render;
    if(render&&render.revision!==terminalRevision){
     terminalRevision=render.revision;
-    if(!terminalEmulator){terminalView.acknowledge(render.revision);return;}
+    if(!terminalEmulator){view.acknowledge(render.revision);return;}
     const frame=render.frame;
-    if(frame.type==='snapshot'){terminalEmulator.reset();terminalEmulator.write(frame.screen,()=>terminalView?.acknowledge(render.revision));}
-    else terminalEmulator.write(frame.data,()=>terminalView?.acknowledge(render.revision));
+    if(frame.type==='snapshot'){terminalEmulator.reset();terminalEmulator.write(frame.screen,()=>view.acknowledge(render.revision));}
+    else terminalEmulator.write(frame.data,()=>view.acknowledge(render.revision));
    }
   };
   const startTerminal=()=>{
@@ -117,20 +119,23 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    }
    try{
     if(!document.getElementById('dsh-wb-xterm-style')){const style=document.createElement('style');style.id='dsh-wb-xterm-style';style.textContent=xtermCss;document.head.append(style);}
-    const id='workbench-terminal-'+activeSessionId;
-    terminalView=terminals.view(activeSessionId,'dsh-workbench-ide-terminal',id);
+    const instanceId=terminalInstances.current(activeSessionId);
+    const terminalKey='dsh-workbench-ide-terminal-'+instanceId;
+    const contentId='workbench-terminal-'+activeSessionId+'-'+instanceId;
+    const view=terminals.view(activeSessionId,terminalKey,contentId);
+    terminalView=view;
     const emulator=new Terminal({cursorBlink:true,convertEol:false,scrollback:5000,fontSize:13,fontFamily:'ui-monospace, SFMono-Regular, Consolas, monospace',theme:{background:'#0d1117',foreground:'#e6edf3',cursor:'#e6edf3',selectionBackground:'#264f78'}});
     const fit=new FitAddon();emulator.loadAddon(fit);terminalScreen.replaceChildren();emulator.open(terminalScreen);terminalEmulator=emulator;terminalFit=fit;
     const markGesture=()=>{terminalGestureAt=performance.now();};
     terminalGestureAbort=new AbortController();
     for(const type of ['keydown','beforeinput','paste','compositionend','drop','mousedown','touchstart'])terminalScreen.addEventListener(type,markGesture,{capture:true,passive:true,signal:terminalGestureAbort.signal});
-    terminalDataSubscription=emulator.onData(data=>{const typed=performance.now()-terminalGestureAt<250&&!['\\x1b[I','\\x1b[O'].includes(data);terminalView?.write(data,typed);});
+    terminalDataSubscription=emulator.onData(data=>{const typed=performance.now()-terminalGestureAt<250&&!['\\x1b[I','\\x1b[O'].includes(data);view.write(data,typed);});
     terminalImeSubscription=observeImeCommits(emulator,terminalScreen);
-    const resize=()=>{if(!terminalFit||!terminalEmulator||terminalScreen.clientWidth===0||terminalScreen.clientHeight===0)return;try{terminalFit.fit();terminalView?.resize(terminalEmulator.cols,terminalEmulator.rows);}catch{/* The panel may be between hidden and visible layout states. */}};
+    const resize=()=>{if(terminalView!==view||!terminalFit||!terminalEmulator||terminalScreen.clientWidth===0||terminalScreen.clientHeight===0)return;try{terminalFit.fit();view.resize(terminalEmulator.cols,terminalEmulator.rows);}catch{/* The panel may be between hidden and visible layout states. */}};
     terminalResizeObserver=new ResizeObserver(resize);terminalResizeObserver.observe(terminalScreen);requestAnimationFrame(resize);
-    terminalUnsubscribe=terminalView.state.subscribe(renderTerminal);
-    terminalDetach=terminalView.mount();
-    renderTerminal();
+    terminalUnsubscribe=view.state.subscribe(()=>renderTerminal(view));
+    terminalDetach=view.mount();
+    renderTerminal(view);
    }catch(error){terminalState.textContent=translate(currentLocale,'terminalStartFailed')+(error instanceof Error?error.message:String(error));}
   };
   const renderProblems=()=>{
@@ -154,8 +159,29 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   root.querySelector<HTMLButtonElement>('.dsh-wb-terminal')!.addEventListener('click',()=>showBottomPanel('terminal'));
   root.querySelector<HTMLButtonElement>('.dsh-wb-problems')!.addEventListener('click',()=>showBottomPanel('problems'));
   root.querySelector<HTMLButtonElement>('.dsh-wb-lsp')!.addEventListener('click',()=>showBottomPanel('lsp'));
-  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-new')!.addEventListener('click',()=>{const old=terminalView;void Promise.resolve(old?.close()).finally(()=>{stopTerminalView();if(activeSessionId)terminalInstances.set(activeSessionId,++terminalInstanceCounter);terminalScreen.textContent='';startTerminal();});});
-  root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!.addEventListener('click',()=>{const old=terminalView;void Promise.resolve(old?.close()).finally(()=>{if(activeSessionId)terminalInstances.delete(activeSessionId);stopTerminalView();terminalScreen.textContent='';terminalState.textContent=translate(currentLocale,'terminalClosed');});});
+  const newTerminalButton=root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-new')!;
+  const closeTerminalButton=root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!;
+  const closeActiveTerminal=async(createNext:boolean)=>{
+   const sessionId=activeSessionId;
+   const closingView=terminalView;
+   const epoch=terminalEpoch;
+   if(!sessionId||!closingView)return;
+   newTerminalButton.disabled=true;closeTerminalButton.disabled=true;
+   try{await closingView.close();}
+   catch(error){
+    if(activeSessionId===sessionId&&terminalEpoch===epoch&&terminalView===closingView)terminalState.textContent=translate(currentLocale,'terminalStartFailed')+(error instanceof Error?error.message:String(error));
+    newTerminalButton.disabled=false;closeTerminalButton.disabled=false;return;
+   }
+   if(activeSessionId!==sessionId||terminalEpoch!==epoch||terminalView!==closingView){newTerminalButton.disabled=false;closeTerminalButton.disabled=false;return;}
+   stopTerminalView();
+   terminalInstances.rotate(sessionId);
+   terminalScreen.replaceChildren();
+   if(createNext)startTerminal();
+   else terminalState.textContent=translate(currentLocale,'terminalClosed');
+   newTerminalButton.disabled=false;closeTerminalButton.disabled=false;
+  };
+  newTerminalButton.addEventListener('click',()=>void closeActiveTerminal(true));
+  closeTerminalButton.addEventListener('click',()=>void closeActiveTerminal(false));
   terminalInput.addEventListener('submit',event=>{event.preventDefault();const input=terminalInput.querySelector<HTMLInputElement>('input')!;if(!terminalView||!input.value)return;terminalView.write(input.value+'\r',true);input.value='';});
   root.querySelectorAll<HTMLButtonElement>('[data-git-command]').forEach(button=>button.addEventListener('click',()=>{showBottomPanel('terminal');startTerminal();const command=button.dataset.gitCommand==='status'?'git status --short --branch':button.dataset.gitCommand==='branch'?'git branch --show-current':'git diff --stat';terminalView?.write(command+'\r',true);}));
 
