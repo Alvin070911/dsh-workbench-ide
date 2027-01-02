@@ -309,10 +309,10 @@ export class WorkspaceGitController{
  private consumeProposal(session:Session,token:string,action:PendingProposal['action']):PendingProposal{
   if(typeof token!=='string'||!token)return fail('A one-time Git approval token is required.');
   const proposal=this.proposals.get(token);
-  this.proposals.delete(token);
   if(!proposal)return fail('The Git approval expired or has already been used; prepare the operation again.');
-  if(proposal.expiresAt<Date.now())return fail('The Git approval expired; prepare the operation again.');
+  if(proposal.expiresAt<Date.now()){this.proposals.delete(token);return fail('The Git approval expired; prepare the operation again.');}
   if(proposal.sessionId!==session.id||proposal.action!==action)return fail('The Git approval does not match this Session or operation.');
+  this.proposals.delete(token);
   return proposal;
  }
  private expireProposals():void{
