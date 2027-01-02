@@ -28,7 +28,7 @@ export interface GitEngineContext{
  sandboxPolicy:PolicyLike;
 }
 interface GitCommandResult{exitCode:number|null;stdout:string;stderr:string;truncated:boolean}
-interface GitCommandOptions{maxBytes?:number;timeoutMs?:number;write?:boolean;stdin?:string}
+interface GitCommandOptions{maxBytes?:number;timeoutMs?:number;write?:boolean;stdin?:string;extraEnv?:Record<string,string|undefined>}
 interface GitAccess{
  sessionId:string;
  cwd:string;
@@ -215,7 +215,7 @@ export class WorkspaceGitController{
    const handle=this.ctx.subprocess.spawn({
     argv,cwd,stdio:{stdin:options.stdin===undefined?'ignore':{data:options.stdin},stdout:{maxBytes:options.maxBytes??OUTPUT_CAP},stderr:{maxBytes:16*1024}},
     graceMs:1000,signal:commandSignal,
-    env:{...env,...options.write?{}:{GIT_OPTIONAL_LOCKS:'0'},...options.write?{}:{GIT_CONFIG_GLOBAL:devNull}},
+    env:{...env,GIT_OPTIONAL_LOCKS:options.write?undefined:'0',...options.extraEnv},
    });
    const outcome=await handle.done;
    if(commandSignal.aborted)throw commandSignal.reason??new Error('Git command was cancelled or timed out.');
