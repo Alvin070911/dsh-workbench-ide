@@ -17,7 +17,7 @@ import {observeImeCommits} from'./terminal-ime.js';
 import {SessionTerminalRegistry} from'./terminal-instance.js';
 
 export const name=PLUGIN_ID;
-export const inject=['remote','sessions','slots','remote:workspaceFiles'];
+export const inject=['remote','sessions','slots','remote:workspaceFiles','webTerminals'];
 
 export async function apply(ctx:any):Promise<()=>Promise<void>>{
  const unmountMountedRemote=await ctx.remote.$mount(TYPERT_REMOTE);
@@ -76,6 +76,9 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const terminalState=root.querySelector<HTMLElement>('.dsh-wb-terminal-state')!;
   const terminalInput=root.querySelector<HTMLFormElement>('.dsh-wb-terminal-input')!;
   let terminalView:any;
+  let terminalSessionId:string|undefined;
+  let terminalViewKey:string|undefined;
+  let terminalContentId:string|undefined;
   let terminalDetach:(()=>void)|undefined;
   let terminalUnsubscribe:(()=>void)|undefined;
   let terminalRevision=0;
@@ -96,7 +99,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   const stopTerminalView=()=>{
    terminalEpoch++;
-   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalImeSubscription?.dispose();terminalImeSubscription=undefined;terminalGestureAbort?.abort();terminalGestureAbort=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalRevision=0;
+   terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalImeSubscription?.dispose();terminalImeSubscription=undefined;terminalGestureAbort?.abort();terminalGestureAbort=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalSessionId=undefined;terminalViewKey=undefined;terminalContentId=undefined;terminalRevision=0;
   };
   const fitTerminal=(view:any)=>{
    if(!terminalEmulator||!terminalFit||terminalView!==view)return;
@@ -145,7 +148,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     const terminalKey='dsh-workbench-ide-terminal-'+instanceId;
     const contentId='workbench-terminal-'+activeSessionId+'-'+instanceId;
     const view=terminals.view(activeSessionId,terminalKey,contentId);
-    terminalView=view;
+    terminalView=view;terminalSessionId=activeSessionId;terminalViewKey=terminalKey;terminalContentId=contentId;
     const emulator=new Terminal({cursorBlink:true,convertEol:false,scrollback:5000,fontSize:13,fontFamily:'ui-monospace, SFMono-Regular, Consolas, monospace',theme:{background:'#0d1117',foreground:'#e6edf3',cursor:'#e6edf3',selectionBackground:'#264f78'}});
     const fit=new FitAddon();emulator.loadAddon(fit);terminalScreen.replaceChildren();emulator.open(terminalScreen);terminalEmulator=emulator;terminalFit=fit;
     const markGesture=()=>{terminalGestureAt=performance.now();};
@@ -184,10 +187,13 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   const newTerminalButton=root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-new')!;
   const closeTerminalButton=root.querySelector<HTMLButtonElement>('.dsh-wb-terminal-close')!;
   const closeActiveTerminal=async(createNext:boolean)=>{
-   const sessionId=activeSessionId;
+   const sessionId=terminalSessionId;
    const closingView=terminalView;
+   const closingKey=terminalViewKey;
+   const closingContentId=terminalContentId;
+   const terminals=ctx.webTerminals;
    const epoch=terminalEpoch;
-   if(!sessionId||!closingView)return;
+   if(!sessionId||!closingView||!closingKey||!closingContentId||!terminals||typeof terminals.close!=='function')return;
    newTerminalButton.disabled=true;closeTerminalButton.disabled=true;
    try{await closingView.close();}
    catch(error){
@@ -195,6 +201,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     newTerminalButton.disabled=false;closeTerminalButton.disabled=false;return;
    }
    if(activeSessionId!==sessionId||terminalEpoch!==epoch||terminalView!==closingView){newTerminalButton.disabled=false;closeTerminalButton.disabled=false;return;}
+   terminals.close(sessionId,closingKey,closingContentId,closingView.id);
    stopTerminalView();
    terminalInstances.rotate(sessionId);
    terminalScreen.replaceChildren();
