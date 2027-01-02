@@ -165,17 +165,17 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   const renderProblems=()=>{
    problemsPanel.replaceChildren();
-   const problems:Array<{message:string;line?:number;severity:'error'|'warning'|'info'}>=[];
+   const problems:Array<{message:string;line?:number;column?:number;severity:'error'|'warning'|'info'}>=[];
    if(selectedFile&&editorAdapter){
-    for(const diagnostic of editorAdapter.getSyntaxDiagnostics().slice(0,200))problems.push({message:diagnostic.message,line:diagnostic.line,severity:'error'});
+    for(const diagnostic of editorAdapter.getSyntaxDiagnostics().slice(0,200))problems.push({message:diagnostic.message,line:diagnostic.line,column:diagnostic.column,severity:'error'});
    }
    const save=activeCoordinator()?.state;
    if(save?.status==='conflict')problems.push({message:'File changed on disk; reload before saving.',severity:'warning'});
    if(save?.status==='error')problems.push({message:save.message,severity:'error'});
    if(!problems.length){const empty=document.createElement('p');empty.className='dsh-wb-tree-message';empty.textContent=translate(currentLocale,'noDiagnostics');problemsPanel.append(empty);return;}
    for(const problem of problems){
-    const button=document.createElement('button');button.type='button';button.className='dsh-wb-problem-row';button.textContent=(problem.severity==='error'?'● ':problem.severity==='warning'?'▲ ':'ℹ ')+(problem.line?'Line '+problem.line+': ':'')+problem.message;
-    if(problem.line)button.addEventListener('click',()=>{editorAdapter?.selectLine(problem.line!);editorAdapter?.focus();});
+    const button=document.createElement('button');button.type='button';button.className='dsh-wb-problem-row';button.textContent=(problem.severity==='error'?'● ':problem.severity==='warning'?'▲ ':'ℹ ')+(problem.line?'Line '+problem.line+(problem.column?':'+problem.column:'')+': ':'')+problem.message;
+    if(problem.line)button.addEventListener('click',()=>{if(problem.column)editorAdapter?.selectPosition(problem.line!,problem.column);else editorAdapter?.selectLine(problem.line!);editorAdapter?.focus();});
     problemsPanel.append(button);
    }
   };
