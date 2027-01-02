@@ -168,6 +168,9 @@ export class WorkspaceGitController{
   if(tree.exitCode!==0||tree.truncated)return fail('Unable to create the staged Git tree: '+tree.stderr.trim());
   const treeId=tree.stdout.trim();
   if(!/^[0-9a-f]{40,64}$/iu.test(treeId))return fail('Git returned an invalid tree object id.');
+  const afterTree=await this.capture(access,signal);
+  this.assertCompletePreview(afterTree);
+  if(afterTree.fingerprint!==proposal.fingerprint)return fail('The staged index changed while the Git tree was prepared; no Commit was created. Review and prepare Commit again.');
   const identity={message:proposal.message!,authorName:proposal.authorName!,authorEmail:proposal.authorEmail!};
   const env={
    GIT_AUTHOR_NAME:identity.authorName,GIT_AUTHOR_EMAIL:identity.authorEmail,
