@@ -38,7 +38,7 @@ function createHarness(options={}) {
         else if(command==='rev-parse'&&args.includes('--show-toplevel'))stdout='/workspace\n'+state.gitDir+'\n';
         else if(command==='rev-parse'&&args.includes('--verify'))stdout=state.head?state.head+'\n':'';
         else if(command==='status')stdout=state.status;
-        else if(command==='symbolic-ref')stdout=state.branch?'refs/heads/'+state.branch+'\n':'';
+        else if(command==='symbolic-ref')stdout=state.branch?state.branch+'\n':'';
         else if(command==='diff')stdout=args.includes('--cached')?state.stagedDiff:state.diff;
         else if(command==='config')stdout=state.filters;
         else if(command==='add'){
