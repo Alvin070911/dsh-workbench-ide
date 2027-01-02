@@ -16,6 +16,7 @@ function createHarness(options={}) {
     stagedDiff:options.stagedDiff??'',
     gitDir:options.gitDir??'/workspace/.git',
     filters:options.filters??'',
+    worktreeFilters:options.worktreeFilters??'',
   };
   const calls=[];
   const confined=[];
@@ -40,7 +41,7 @@ function createHarness(options={}) {
         else if(command==='status')stdout=state.status;
         else if(command==='symbolic-ref')stdout=state.branch?state.branch+'\n':'';
         else if(command==='diff')stdout=args.includes('--cached')?state.stagedDiff:state.diff;
-        else if(command==='config')stdout=state.filters;
+        else if(command==='config')stdout=args.includes('--worktree')?state.worktreeFilters:state.filters;
         else if(command==='add'){
           state.status='## '+state.branch+'\nM  src/a.ts\nA  notes.txt';
           state.diff='';
@@ -55,7 +56,7 @@ function createHarness(options={}) {
         }else if(command==='update-ref'){
           assert.equal(args[1],'refs/heads/main');
           assert.equal(args[2],NEW_HEAD);
-          assert.equal(args[3],OLD_HEAD);
+          assert.equal(args[3],state.head||'0'.repeat(TREE.length));
           state.head=NEW_HEAD;
           state.status='## '+state.branch;
           state.diff='';
@@ -169,4 +170,25 @@ test('Commit token is invalidated when the staged index or branch changes after 
   await assert.rejects(h.controller.commit(session,proposal.token),/changed after approval/);
   assert.equal(h.calls.some(call=>call.argv.includes('commit-tree')),false);
   assert.equal(h.calls.some(call=>call.argv.includes('update-ref')),false);
+});
+
+test('Stage denies worktree-specific Git clean filters when extensions.worktreeConfig is enabled',async()=>{
+  const h=createHarness({filters:'extensions.worktreeConfig\\n',worktreeFilters:'filter.custom.clean\\nfilter.custom.smudge\\n'});
+  await assert.rejects(h.controller.prepareStage(session),/Worktree-specific Git filters are not allowed/);
+  assert.equal(h.calls.some(call=>call.argv.includes('add')),false);
+});
+
+test('Commit supports an unborn named branch without inventing a parent commit',async()=>{
+  const h=createHarness({head:'',status:'## main\\nA  src/first.ts',diff:'',stagedDiff});
+  const proposal=await h.controller.prepareCommit(session,{
+    message:'Test commit',authorName:'Example Author',authorEmail:'author@example.com',
+  });
+  const result=await h.controller.commit(session,proposal.token);
+  assert.equal(result.commit,NEW_HEAD);
+  const commitObject=h.calls.find(call=>call.argv.includes('commit-tree'));
+  const updateRef=h.calls.find(call=>call.argv.includes('update-ref'));
+  assert.ok(commitObject);
+  assert.equal(commitObject.argv.includes('-p'),false);
+  assert.ok(updateRef);
+  assert.equal(updateRef.argv[updateRef.argv.indexOf('update-ref')+3],'0'.repeat(TREE.length));
 });
