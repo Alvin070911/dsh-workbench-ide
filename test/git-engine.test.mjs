@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WorkspaceGitController} from '../dist/host/git-engine.js';
+
+const OLD_HEAD='a'.repeat(40);
+const NEW_HEAD='c'.repeat(40);
+const TREE='d'.repeat(40);
+const stagedDiff='diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-old\n+new\n';
+
+function createHarness(options={}) {
+  const state={
+    branch:'main',
+    head:OLD_HEAD,
+    status:options.status??'## main\n M src/a.ts\n?? notes.txt',
+    diff:options.diff??'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n-old\n+new\n',
+    stagedDiff:options.stagedDiff??'',
+    gitDir:options.gitDir??'/workspace/.git',
+    filters:options.filters??'',
+  };
+  const calls=[];
+  const confined=[];
+  let configMode=options.mode??'workspace-write';
+  let enforcement=options.enforcement??'full';
+  const getCommand=(argv)=>{
+    const supported=['--version','rev-parse','status','symbolic-ref','diff','config','add','check-ref-format','write-tree','commit-tree','update-ref'];
+    const index=argv.findIndex((part,i)=>i>0&&supported.includes(part));
+    return index<0?[]:argv.slice(index);
+  };
+  const context={
+    subprocess:{
+      async resolveExecutable(){return '/usr/bin/git';},
+      spawn(spec){
+        calls.push(spec);
+        const args=getCommand(spec.argv);
+        const command=args[0];
+        let exitCode=0,stdout='',stderr='';
+        if(command==='--version')stdout='git version 2.44.0\n';
+        else if(command==='rev-parse'&&args.includes('--show-toplevel'))stdout='/workspace\n'+state.gitDir+'\n';
+        else if(command==='rev-parse'&&args.includes('--verify'))stdout=state.head?state.head+'\n':'';
+        else if(command==='status')stdout=state.status;
+        else if(command==='symbolic-ref')stdout=state.branch?'refs/heads/'+state.branch+'\n':'';
+        else if(command==='diff')stdout=args.includes('--cached')?state.stagedDiff:state.diff;
+        else if(command==='config')stdout=state.filters;
+        else if(command==='add'){
+          state.status='## '+state.branch+'\nM  src/a.ts\nA  notes.txt';
+          state.diff='';
+          state.stagedDiff=stagedDiff;
+        }else if(command==='check-ref-format')exitCode=0;
+        else if(command==='write-tree')stdout=TREE+'\n';
+        else if(command==='commit-tree'){
+          assert.equal(spec.stdio.stdin?.data, 'Test commit\n');
+          assert.equal(spec.env.GIT_AUTHOR_NAME,'Example Author');
+          assert.equal(spec.env.GIT_AUTHOR_EMAIL,'author@example.com');
+          stdout=NEW_HEAD+'\n';
+        }else if(command==='update-ref'){
+          assert.equal(args[1],'refs/heads/main');
+          assert.equal(args[2],NEW_HEAD);
+          assert.equal(args[3],OLD_HEAD);
+          state.head=NEW_HEAD;
+          state.status='## '+state.branch;
+          state.diff='';
+          state.stagedDiff='';
+        }else{
+          exitCode=1;stderr='unexpected git command: '+args.join(' ');
+        }
+        return{
+          done:Promise.resolve({exitCode}),
+          collected:{
+            stdout:{readFrom(){return{text:stdout,lossy:false};}},
+            stderr:{readFrom(){return{text:stderr,lossy:false};}},
+          },
+        };
+      },
+    },
+    sandbox:{
+      async confine(argv,policy){
+        confined.push({argv:[...argv],policy});
+        return{argv:[...argv],enforcement};
+      },
+    },
+    fs:{
+      async resolve(path){return path;},
+      contains(parent,child){return child===parent||child.startsWith(parent.endsWith('/')?parent:parent+'/');},
+    },
+    sandboxPolicy:{
+      resolve({session}){return{mode:configMode,workspaceRoot:'/workspace',sessionId:session.id};},
+    },
+  };
+  return{
+    controller:new WorkspaceGitController(context),
+    state,calls,confined,
+    setMode(value){configMode=value;},
+    setEnforcement(value){enforcement=value;},
+  };
+}
+
+const session={id:'session-1'};
+
+test('Stage requires full process sandboxing and confines the actual git add command',async()=>{
+  const h=createHarness();
+  const proposal=await h.controller.prepareStage(session);
+  assert.equal(proposal.action,'stage-all');
+  assert.equal(proposal.changedCount,2);
+  const result=await h.controller.stage(session,proposal.token);
+  assert.equal(result.operation,'stage-all');
+  assert.equal(result.snapshot.stagedDiff,stagedDiff);
+  const add=h.calls.find(call=>call.argv.includes('add'));
+  assert.ok(add,'expected git add to run');
+  assert.ok(h.confined.length>=2,'preflight and mutation are both confined');
+  assert.ok(h.confined.every(x=>x.policy.mode==='workspace-write'));
+  assert.ok(h.confined.every(x=>x.policy.workspaceRoot==='/workspace'));
+  assert.ok(h.confined.every(x=>!('additionalWritableRoots'in x.policy)));
+  assert.equal(add.env.GIT_OPTIONAL_LOCKS,undefined);
+});
+
+test('Stage approval is one-time, Session-bound and invalidated by changed Git state',async()=>{
+  const h=createHarness();
+  const proposal=await h.controller.prepareStage(session);
+  h.state.diff+='changed after preview';
+  await assert.rejects(h.controller.stage(session,proposal.token),/changed after approval/);
+  assert.equal(h.calls.some(call=>call.argv.includes('add')),false);
+  await assert.rejects(h.controller.stage(session,proposal.token),/expired or has already been used/);
+  const another=await h.controller.prepareStage(session);
+  await assert.rejects(h.controller.stage({id:'session-2'},another.token),/does not match this Session/);
+});
+
+test('Stage denies partial sandbox enforcement and read-only Session policy',async()=>{
+  const partial=createHarness({enforcement:'partial'});
+  await assert.rejects(partial.controller.prepareStage(session),/full enforcement/);
+  assert.equal(partial.calls.some(call=>call.argv.includes('add')),false);
+  const readOnly=createHarness({mode:'read-only'});
+  await assert.rejects(readOnly.controller.prepareStage(session),/read-only/);
+  assert.equal(readOnly.calls.length,0);
+});
+
+test('Stage denies Git metadata outside the Session workspace and configured clean filters',async()=>{
+  const external=createHarness({gitDir:'/outside/repository/.git'});
+  await assert.rejects(external.controller.prepareStage(session),/metadata is outside/);
+  assert.equal(external.calls.some(call=>call.argv.includes('add')),false);
+  const filtered=createHarness({filters:'filter.lfs.clean\nfilter.lfs.smudge\n'});
+  await assert.rejects(filtered.controller.prepareStage(session),/filters are not allowed/);
+  assert.equal(filtered.calls.some(call=>call.argv.includes('add')),false);
+});
+
+test('Commit revalidates staged content, creates a commit object and compare-and-swaps the local branch',async()=>{
+  const h=createHarness({status:'## main\nM  src/a.ts',diff:'',stagedDiff});
+  const proposal=await h.controller.prepareCommit(session,{
+    message:'Test commit',authorName:'Example Author',authorEmail:'author@example.com',
+  });
+  assert.equal(proposal.action,'commit-staged');
+  const result=await h.controller.commit(session,proposal.token);
+  assert.equal(result.commit,NEW_HEAD);
+  assert.equal(result.branch,'main');
+  const commitObject=h.calls.find(call=>call.argv.includes('commit-tree'));
+  const updateRef=h.calls.find(call=>call.argv.includes('update-ref'));
+  assert.ok(commitObject,'expected commit-tree instead of invoking user hooks');
+  assert.ok(updateRef,'expected atomic ref compare-and-swap');
+  assert.ok(h.confined.filter(x=>x.argv.includes('write-tree')||x.argv.includes('commit-tree')||x.argv.includes('update-ref')).length===3);
+});
+
+test('Commit token is invalidated when the staged index or branch changes after approval',async()=>{
+  const h=createHarness({status:'## main\nM  src/a.ts',diff:'',stagedDiff});
+  const proposal=await h.controller.prepareCommit(session,{
+    message:'Test commit',authorName:'Example Author',authorEmail:'author@example.com',
+  });
+  h.state.head='b'.repeat(40);
+  await assert.rejects(h.controller.commit(session,proposal.token),/changed after approval/);
+  assert.equal(h.calls.some(call=>call.argv.includes('commit-tree')),false);
+  assert.equal(h.calls.some(call=>call.argv.includes('update-ref')),false);
+});
