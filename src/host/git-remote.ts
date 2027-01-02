@@ -15,6 +15,10 @@ export class WorkspaceGitService extends TypertRemoteService{
    this.controller.setSandbox(scope.sandbox as unknown as GitEngineContext['sandbox']);
    scope.effect(()=>()=>this.controller.setSandbox(undefined),'workspace-git.sandbox-capability');
   });
+  ctx.inject(['approval','agents'],scope=>{
+   this.controller.setApproval(scope.approval as unknown as GitEngineContext['approval'],scope.agents as unknown as GitEngineContext['agents']);
+   scope.effect(()=>()=>this.controller.setApproval(undefined,undefined),'workspace-git.approval-capability');
+  });
  }
  @Remote('inspect')
  async inspect(session:Session,signal?:AbortSignal):Promise<WorkspaceGitSnapshot>{
@@ -24,6 +28,10 @@ export class WorkspaceGitService extends TypertRemoteService{
  async prepareStage(session:Session,signal?:AbortSignal):Promise<WorkspaceGitProposal>{
   return this.controller.prepareStage(session,signal);
  }
+ @Remote('approveStage')
+ async approveStage(session:Session,token:string,signal?:AbortSignal):Promise<{approved:true}>{
+  return this.controller.approveStage(session,token,signal);
+ }
  @Remote('stage')
  async stage(session:Session,token:string,signal?:AbortSignal):Promise<WorkspaceGitStageResult>{
   return this.controller.stage(session,token,signal);
@@ -31,6 +39,10 @@ export class WorkspaceGitService extends TypertRemoteService{
  @Remote('prepareCommit')
  async prepareCommit(session:Session,request:WorkspaceGitCommitRequest,signal?:AbortSignal):Promise<WorkspaceGitProposal>{
   return this.controller.prepareCommit(session,request,signal);
+ }
+ @Remote('approveCommit')
+ async approveCommit(session:Session,token:string,signal?:AbortSignal):Promise<{approved:true}>{
+  return this.controller.approveCommit(session,token,signal);
  }
  @Remote('commit')
  async commit(session:Session,token:string,signal?:AbortSignal):Promise<WorkspaceGitCommitResult>{
