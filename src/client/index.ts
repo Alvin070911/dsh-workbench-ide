@@ -446,8 +446,9 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    gitBranch.textContent=gitSnapshot.isRepository?translate(currentLocale,'branchLabel')+(gitSnapshot.branch||translate(currentLocale,'detachedHead')):translate(currentLocale,'notRepository');
    gitOutput.textContent=!gitSnapshot.isRepository?'The Session working directory is not inside a Git repository.':gitView==='status'?gitSnapshot.status||translate(currentLocale,'workingTreeClean'):gitView==='diff'?gitSnapshot.diff||translate(currentLocale,'noUnstaged'):gitSnapshot.stagedDiff||translate(currentLocale,'noStaged');
    if(gitSnapshot.truncated)gitOutput.textContent+='\n\n['+translate(currentLocale,'outputTruncated')+']';
-   gitStageButton.disabled=gitWriteBusy||!gitSnapshot.isRepository;
-   gitCommitButton.disabled=gitWriteBusy||!gitSnapshot.isRepository||!String(gitSnapshot.stagedDiff??'').trim();
+   const hasChanges=String(gitSnapshot.status??'').split(/\\r?\\n/u).some((line:string)=>line.length>2&&!line.startsWith('##'));
+   gitStageButton.disabled=gitWriteBusy||!gitSnapshot.isRepository||gitSnapshot.truncated||!hasChanges;
+   gitCommitButton.disabled=gitWriteBusy||!gitSnapshot.isRepository||gitSnapshot.truncated||!String(gitSnapshot.stagedDiff??'').trim();
   };
   const refreshGit=async()=>{
    if(!activeSessionId){gitOutput.textContent=translate(currentLocale,'selectSession');return;}
@@ -475,7 +476,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     const detail=translate(currentLocale,'gitStageConfirm')+proposal.branch+'\n'+proposal.changedCount+' changed status entries.\n\n'+String(proposal.status??'')+'\n'+String(proposal.diff??'').slice(0,2500);
     if(!window.confirm(detail)){gitWriteState.textContent='';return;}
     gitWriteState.textContent=translate(currentLocale,'gitPreparingStage');
-    const result=unwrapRemote<any>(await remote.stage(sessionId,proposal.token,controller.signal));
+    requests.delete(controller);
+    const result=unwrapRemote<any>(await remote.stage(sessionId,proposal.token));
     if(controller.signal.aborted||activeSessionId!==sessionId)return;
     gitSnapshot=result.snapshot;gitView='status';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
     gitWriteState.textContent=translate(currentLocale,'gitStaged');
@@ -497,7 +499,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     const detail=translate(currentLocale,'gitCommitConfirm')+proposal.branch+'\n'+proposal.changedCount+' staged status entries.\n\n'+String(proposal.stagedDiff??'').slice(0,2500);
     if(!window.confirm(detail)){gitWriteState.textContent='';return;}
     gitWriteState.textContent=translate(currentLocale,'gitPreparingCommit');
-    const result=unwrapRemote<any>(await remote.commit(sessionId,proposal.token,controller.signal));
+    requests.delete(controller);
+    const result=unwrapRemote<any>(await remote.commit(sessionId,proposal.token));
     if(controller.signal.aborted||activeSessionId!==sessionId)return;
     gitSnapshot=result.snapshot;gitView='status';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
     gitCommitMessage.value='';
@@ -651,7 +654,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(id!==activeSessionId&&activeSessionId&&workspaceRoot)saveWorkspacePreferences();
    if(id!==activeSessionId&&hasUnsaved()&&!window.confirm(translate(currentLocale,'discardSessionChanges'))){sessionSelect.value=activeSessionId??'';return;}
    if(id!==activeSessionId){
-    stopTerminalView();newTerminalButton.disabled=false;closeTerminalButton.disabled=false;terminalScreen.replaceChildren();
+    stopTerminalView();newTerminalButton.disabled=false;closeTerminalButton.disabled=false;terminalScreen.replaceChildren();gitSnapshot=undefined;gitStageButton.disabled=true;gitCommitButton.disabled=true;gitWriteState.textContent='';
     for(const coordinator of coordinators.values())coordinator.dispose();
     coordinators.clear();originalContent.clear();tabPaths.splice(0);activeKey=undefined;
    }
@@ -669,7 +672,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(state.currentMode!==preferences.mode)state.switch(preferences.mode,{mode:state.currentMode,explorerWidth:preferences.explorerWidth,chatWidth:preferences.chatWidth,bottomHeight:preferences.bottomHeight,openTabs:tabPaths,activeFile:preferences.activeFile,explorerExpanded:true,bottomPanel:null,timestamp:Date.now()});
    const workbench=root.querySelector<HTMLElement>('.dsh-wb');if(workbench)workbench.dataset.mode=preferences.mode;
    editorAction('wrap').setAttribute('aria-pressed',String(lineWrap));
-   showError(workspaceRoot);void loadDirectory(workspaceRoot,id,generation);
+   showError(workspaceRoot);void loadDirectory(workspaceRoot,id,generation);if(!gitPanel.hidden)void refreshGit();
    for(const path of expanded)void loadDirectory(path,id,generation);
    const restoredFile=preferences.activeFile&&tabPaths.includes(preferences.activeFile)?preferences.activeFile:tabPaths[0];
    if(restoredFile)void openFile(restoredFile);
@@ -684,7 +687,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    const next=previous&&snapshot.byId[previous]?previous:snapshot.ids[0];
    sessionSelect.value=next??'';
    if(next!==activeSessionId)activateSession(next);
-   if(!next){activeSessionId=undefined;workspaceRoot=undefined;showError(snapshot.phase==='loading'?'Loading sessions…':'No sessions available.');}
+   if(!next){activeSessionId=undefined;workspaceRoot=undefined;gitSnapshot=undefined;gitStageButton.disabled=true;gitCommitButton.disabled=true;gitWriteState.textContent='';showError(snapshot.phase==='loading'?'Loading sessions…':'No sessions available.');}
   };
   const createFile=async()=>{
    if(!activeSessionId||!workspaceRoot)return;
