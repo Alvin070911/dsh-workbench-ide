@@ -82,6 +82,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   gitWriteNote.textContent=translate(currentLocale,'gitSandboxNote');
   let gitSnapshot:any;
   let gitView:'status'|'diff'|'staged'='status';
+  let gitWriteBusy=false;
   const terminalScreen=root.querySelector<HTMLElement>('.dsh-wb-terminal-screen')!;
   const terminalState=root.querySelector<HTMLElement>('.dsh-wb-terminal-state')!;
   const terminalInput=root.querySelector<HTMLFormElement>('.dsh-wb-terminal-input')!;
@@ -456,6 +457,53 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   root.querySelector<HTMLButtonElement>('.dsh-wb-git-refresh')!.addEventListener('click',()=>void refreshGit());
   root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(button=>button.addEventListener('click',()=>{gitView=button.dataset.gitView as 'status'|'diff'|'staged';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));renderGit();}));
+  const setGitWriteBusy=(busy:boolean)=>{gitWriteBusy=busy;gitStageButton.disabled=busy||!gitSnapshot?.isRepository;gitCommitButton.disabled=busy||!gitSnapshot?.isRepository||!String(gitSnapshot?.stagedDiff??'').trim();};
+  const prepareAndStage=async()=>{
+   const sessionId=activeSessionId;
+   const remote=ctx.remote?.workspaceGit;
+   if(!sessionId){gitWriteState.textContent=translate(currentLocale,'selectSession');return;}
+   if(!remote||typeof remote.prepareStage!=='function'||typeof remote.stage!=='function'){gitWriteState.textContent=translate(currentLocale,'gitRemoteUnavailable');return;}
+   const controller=track();setGitWriteBusy(true);gitWriteState.textContent=translate(currentLocale,'gitPreparingStage');
+   try{
+    const proposal=unwrapRemote<any>(await remote.prepareStage(sessionId,controller.signal));
+    if(controller.signal.aborted||activeSessionId!==sessionId)return;
+    gitSnapshot={...(gitSnapshot??{}),available:true,isRepository:true,branch:proposal.branch,status:proposal.status,diff:proposal.diff,stagedDiff:proposal.stagedDiff,truncated:false};
+    gitView='diff';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
+    const detail=translate(currentLocale,'gitStageConfirm')+proposal.branch+'\n'+proposal.changedCount+' changed status entries.\n\n'+String(proposal.status??'')+'\n'+String(proposal.diff??'').slice(0,2500);
+    if(!window.confirm(detail)){gitWriteState.textContent='';return;}
+    gitWriteState.textContent=translate(currentLocale,'gitPreparingStage');
+    const result=unwrapRemote<any>(await remote.stage(sessionId,proposal.token,controller.signal));
+    if(controller.signal.aborted||activeSessionId!==sessionId)return;
+    gitSnapshot=result.snapshot;gitView='status';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
+    gitWriteState.textContent=translate(currentLocale,'gitStaged');
+   }catch(error){if(!controller.signal.aborted){gitWriteState.textContent=translate(currentLocale,'gitStageFailed')+(error instanceof Error?error.message:String(error));if(activeSessionId===sessionId)await refreshGit();}}
+   finally{requests.delete(controller);setGitWriteBusy(false);if(gitSnapshot)renderGit();}
+  };
+  const prepareAndCommit=async()=>{
+   const sessionId=activeSessionId;
+   const remote=ctx.remote?.workspaceGit;
+   if(!sessionId){gitWriteState.textContent=translate(currentLocale,'selectSession');return;}
+   if(!remote||typeof remote.prepareCommit!=='function'||typeof remote.commit!=='function'){gitWriteState.textContent=translate(currentLocale,'gitRemoteUnavailable');return;}
+   const request={message:gitCommitMessage.value,authorName:gitAuthorName.value,authorEmail:gitAuthorEmail.value};
+   const controller=track();setGitWriteBusy(true);gitWriteState.textContent=translate(currentLocale,'gitPreparingCommit');
+   try{
+    const proposal=unwrapRemote<any>(await remote.prepareCommit(sessionId,request,controller.signal));
+    if(controller.signal.aborted||activeSessionId!==sessionId)return;
+    gitSnapshot={...(gitSnapshot??{}),available:true,isRepository:true,branch:proposal.branch,status:proposal.status,diff:proposal.diff,stagedDiff:proposal.stagedDiff,truncated:false};
+    gitView='staged';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
+    const detail=translate(currentLocale,'gitCommitConfirm')+proposal.branch+'\n'+proposal.changedCount+' staged status entries.\n\n'+String(proposal.stagedDiff??'').slice(0,2500);
+    if(!window.confirm(detail)){gitWriteState.textContent='';return;}
+    gitWriteState.textContent=translate(currentLocale,'gitPreparingCommit');
+    const result=unwrapRemote<any>(await remote.commit(sessionId,proposal.token,controller.signal));
+    if(controller.signal.aborted||activeSessionId!==sessionId)return;
+    gitSnapshot=result.snapshot;gitView='status';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
+    gitCommitMessage.value='';
+    gitWriteState.textContent=translate(currentLocale,'gitCommitted')+String(result.commit??'');
+   }catch(error){if(!controller.signal.aborted){gitWriteState.textContent=translate(currentLocale,'gitCommitFailed')+(error instanceof Error?error.message:String(error));if(activeSessionId===sessionId)await refreshGit();}}
+   finally{requests.delete(controller);setGitWriteBusy(false);if(gitSnapshot)renderGit();}
+  };
+  gitStageButton.addEventListener('click',()=>void prepareAndStage());
+  gitCommitButton.addEventListener('click',()=>void prepareAndCommit());
   const runLsp=async(operation:'goToDefinition'|'findReferences'|'goToImplementation'|'hover')=>{
    lspResults.replaceChildren();
    if(!activeSessionId||!workspaceRoot||!selectedFile){lspResults.textContent=translate(currentLocale,'lspOpenFile');return;}
