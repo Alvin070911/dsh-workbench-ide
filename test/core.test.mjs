@@ -659,6 +659,10 @@ test('workspace content search detects a file version change between pages', asy
 import {EditorState} from '@codemirror/state';
 import {javascript} from '@codemirror/lang-javascript';
 import {json} from '@codemirror/lang-json';
+import {java} from '@codemirror/lang-java';
+import {go} from '@codemirror/lang-go';
+import {rust} from '@codemirror/lang-rust';
+import {yaml} from '@codemirror/lang-yaml';
 import {collectSyntaxDiagnostics} from '../dist/client/client/editor/diagnostics.js';
 test('Problems extracts JavaScript and TypeScript parser error nodes with source locations',()=>{
   const state=EditorState.create({doc:'const = ;',extensions:[javascript({typescript:true})]});
@@ -686,4 +690,19 @@ test('terminal identity remains stable per Session and changes only after rotati
   assert.notEqual(next,a);
   assert.equal(registry.current('session-a'),next);
   assert.equal(registry.current('session-b'),'terminal-2');
+});
+
+test('Problems extracts Java, Go, Rust and YAML parser errors',()=>{
+  const samples=[
+    {source:'class Main { void run( { } }',extension:java()},
+    {source:'package main\\nfunc main( {\\n}',extension:go()},
+    {source:'fn main( { }',extension:rust()},
+    {source:'items: [one, two',extension:yaml()},
+  ];
+  for(const sample of samples){
+    const diagnostics=collectSyntaxDiagnostics(EditorState.create({doc:sample.source,extensions:[sample.extension]}));
+    assert.ok(diagnostics.length>0,'expected parser errors for source: '+sample.source);
+    assert.ok(diagnostics[0].line>=1);
+    assert.ok(diagnostics[0].column>=1);
+  }
 });
