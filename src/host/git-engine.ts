@@ -90,7 +90,9 @@ function validateBranchRef(ref:string):string{
 /** Safe, Session-scoped Git operations with single-use approval proposals. */
 export class WorkspaceGitController{
  private readonly proposals=new Map<string,PendingProposal>();
- constructor(private readonly ctx:GitEngineContext){}
+ private sandbox:SandboxLike|undefined;
+ constructor(private readonly ctx:GitEngineContext){this.sandbox=ctx.sandbox;}
+ setSandbox(sandbox:SandboxLike|undefined):void{this.sandbox=sandbox;}
 
  async inspect(session:Session,signal?:AbortSignal):Promise<WorkspaceGitSnapshot>{
   const access=await this.openAccess(session,signal);
@@ -217,7 +219,7 @@ export class WorkspaceGitController{
    const prefix=[executable,'--no-pager','-c','core.hooksPath='+devNull,'-c','core.fsmonitor=false','-c','core.attributesFile='+devNull,'-c','diff.external=','-c','core.pager=cat'];
    let argv=[...prefix,...args];
    if(options.write){
-    const sandbox=this.ctx.sandbox;
+    const sandbox=this.sandbox;
     if(!sandbox||typeof sandbox.confine!=='function')return fail('DSH process sandbox capability is unavailable; Git writes are disabled.');
     const sandboxPolicy:SandboxPolicy={mode:'workspace-write',workspaceRoot:cwd,sessionId:session.id};
     const confined=await sandbox.confine(argv,sandboxPolicy,commandSignal);
@@ -246,7 +248,7 @@ export class WorkspaceGitController{
  }
  private assertWorkspaceWritable(access:GitAccess):void{
   if(access.rootPolicy.mode==='read-only')return fail('The active DSH Session sandbox is read-only; Git writes are not permitted.');
-  if(typeof this.ctx.sandbox?.confine!=='function')return fail('The DSH process sandbox capability is unavailable; Git writes are disabled.');
+  if(typeof this.sandbox?.confine!=='function')return fail('The DSH process sandbox capability is unavailable; Git writes are disabled.');
  }
  private async assertRepositoryBoundary(access:GitAccess,signal?:AbortSignal):Promise<{gitDir:string;root:string}>{
   const result=await access.run(['rev-parse','--show-toplevel','--absolute-git-dir'],{maxBytes:16*1024});
