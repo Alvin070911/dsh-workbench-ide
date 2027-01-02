@@ -673,3 +673,17 @@ test('Problems extracts JSON parser error nodes',()=>{
   assert.ok(diagnostics.length>0);
   assert.equal(diagnostics[0].line,1);
 });
+
+import {SessionTerminalRegistry} from '../dist/client/client/terminal-instance.js';
+test('terminal identity remains stable per Session and changes only after rotation',()=>{
+  let sequence=0;
+  const registry=new SessionTerminalRegistry(()=> 'terminal-'+(++sequence));
+  const a=registry.current('session-a');
+  assert.equal(registry.current('session-a'),a);
+  assert.equal(registry.current('session-b'),'terminal-2');
+  const next=registry.rotate('session-a');
+  assert.equal(next,'terminal-3');
+  assert.notEqual(next,a);
+  assert.equal(registry.current('session-a'),next);
+  assert.equal(registry.current('session-b'),'terminal-2');
+});
