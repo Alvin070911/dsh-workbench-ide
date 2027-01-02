@@ -590,7 +590,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    if(id!==activeSessionId&&activeSessionId&&workspaceRoot)saveWorkspacePreferences();
    if(id!==activeSessionId&&hasUnsaved()&&!window.confirm(translate(currentLocale,'discardSessionChanges'))){sessionSelect.value=activeSessionId??'';return;}
    if(id!==activeSessionId){
-    stopTerminalView();terminalScreen.textContent='';
+    stopTerminalView();newTerminalButton.disabled=false;closeTerminalButton.disabled=false;terminalScreen.replaceChildren();
     for(const coordinator of coordinators.values())coordinator.dispose();
     coordinators.clear();originalContent.clear();tabPaths.splice(0);activeKey=undefined;
    }
