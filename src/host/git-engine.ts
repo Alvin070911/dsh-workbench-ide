@@ -99,6 +99,7 @@ export class WorkspaceGitController{
  async prepareStage(session:Session,signal?:AbortSignal):Promise<WorkspaceGitProposal>{
   const access=await this.openAccess(session,signal);
   this.assertWorkspaceWritable(access);
+  await this.verifyFullSandbox(access,signal);
   await this.assertRepositoryBoundary(access,signal);
   await this.assertNoConfiguredFilters(access,signal);
   const state=await this.capture(access,signal);
@@ -117,6 +118,7 @@ export class WorkspaceGitController{
   const access=await this.openAccess(session,signal);
   this.assertWorkspaceWritable(access);
   if(access.cwd!==proposal.workspaceRoot)return fail('The Session workspace changed after approval; prepare Stage again.');
+  await this.verifyFullSandbox(access,signal);
   await this.assertRepositoryBoundary(access,signal);
   await this.assertNoConfiguredFilters(access,signal);
   const current=await this.capture(access,signal);
@@ -132,6 +134,7 @@ export class WorkspaceGitController{
   const identity=validateCommit(request);
   const access=await this.openAccess(session,signal);
   this.assertWorkspaceWritable(access);
+  await this.verifyFullSandbox(access,signal);
   await this.assertRepositoryBoundary(access,signal);
   const state=await this.capture(access,signal);
   this.assertCompletePreview(state);
@@ -152,6 +155,7 @@ export class WorkspaceGitController{
   const access=await this.openAccess(session,signal);
   this.assertWorkspaceWritable(access);
   if(access.cwd!==proposal.workspaceRoot)return fail('The Session workspace changed after approval; prepare Commit again.');
+  await this.verifyFullSandbox(access,signal);
   await this.assertRepositoryBoundary(access,signal);
   const current=await this.capture(access,signal);
   this.assertCompletePreview(current);
@@ -206,7 +210,7 @@ export class WorkspaceGitController{
    if(options.write){
     const sandbox=this.ctx.sandbox;
     if(!sandbox||typeof sandbox.confine!=='function')return fail('DSH process sandbox capability is unavailable; Git writes are disabled.');
-    const sandboxPolicy:SandboxPolicy={mode:'workspace-write',workspaceRoot:cwd,sessionId:rootPolicy.sessionId??session.id};
+    const sandboxPolicy:SandboxPolicy={mode:'workspace-write',workspaceRoot:cwd,sessionId:session.id};
     const confined=await sandbox.confine(argv,sandboxPolicy,commandSignal);
     if(confined.enforcement!=='full')return fail('The selected DSH sandbox backend does not provide full enforcement; Git writes are disabled.');
     if(!Array.isArray(confined.argv)||confined.argv.length===0||confined.argv.some(part=>typeof part!=='string'))return fail('DSH returned an invalid confined Git command.');
@@ -226,6 +230,11 @@ export class WorkspaceGitController{
   return{sessionId:session.id,cwd,rootPolicy,run};
  }
 
+ private async verifyFullSandbox(access:GitAccess,signal?:AbortSignal):Promise<void>{
+  const probe=await access.run(['--version'],{write:true,timeoutMs:5000,maxBytes:16*1024});
+  signal?.throwIfAborted();
+  if(probe.exitCode!==0||probe.truncated)return fail('The DSH sandbox could not run a bounded Git preflight; Git writes are disabled.');
+ }
  private assertWorkspaceWritable(access:GitAccess):void{
   if(access.rootPolicy.mode==='read-only')return fail('The active DSH Session sandbox is read-only; Git writes are not permitted.');
   if(typeof this.ctx.sandbox?.confine!=='function')return fail('The DSH process sandbox capability is unavailable; Git writes are disabled.');
