@@ -54,3 +54,12 @@
 .dsh-wb-terminal-screen .xterm{height:100%;padding:0 4px}
 .dsh-wb-terminal-screen .xterm-viewport{overflow-y:auto!important}
 .dsh-wb-terminal-input{display:none!important}
+
+.dsh-wb-git-write-actions{display:grid;gap:8px;padding:8px;border-top:1px solid var(--dsh-color-border,var(--borderColor-default))}
+.dsh-wb-git-write-actions button:disabled{opacity:.45;cursor:not-allowed}
+.dsh-wb-git-commit-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.dsh-wb-git-commit-form input{min-width:0;padding:6px 8px;border:1px solid var(--dsh-color-border,var(--borderColor-default));border-radius:5px;background:var(--dsh-color-background,var(--bgColor-default));color:inherit;font:inherit;font-size:12px}
+.dsh-wb-git-message{grid-column:1/-1}
+.dsh-wb-git-write-state{margin:0;font-size:12px;overflow-wrap:anywhere}
+.dsh-wb-git-limitation{margin:0;font-size:11px;opacity:.7;white-space:normal}
+@media(max-width:620px){.dsh-wb-git-commit-form{grid-template-columns:1fr}.dsh-wb-git-message{grid-column:auto}}
