@@ -22,9 +22,9 @@
 - 现有文件使用读取时获得的 opaque version 做乐观并发保护；Host 对新文件使用 `createIfAbsent`，对已有文件使用 `replaceIfVersion`。UI 通过 Host Remote 提供带版本守卫的新建文件、重命名和删除操作；目前不提供新建目录（锁定的 DSH FileSystem API 没有目录创建原语）。
 - Host 会检查中间路径段符号链接、写入前重新解析 Session 策略，并限制编辑器文本保存为最大 2 MiB 的合法 UTF-8（拒绝 NUL/非法 surrogate）；二进制文件不开放文本保存。保存、重命名和删除在真正调用文件系统前均会重新验证 Session 策略，未知/只读策略及 workspace root 漂移一律拒绝。
 - Explorer 名称/内容搜索结果支持清除、数量摘要和点击跳转；内容匹配会打开文件并定位到匹配行。
-- Terminal 面板接入 DSH `webTerminals` Client 服务和 `TerminalView`，使用 xterm.js 6 + FitAddon 解析 ANSI/VT 输出、处理键盘输入、同步终端尺寸，并增加中文/日文 IME 组合提交补偿；终端生命周期仍由 DSH Terminal Controller 管理。IME 补偿、TUI 和不同浏览器输入法仍需真实 DSH 实机验收。
+- Terminal 面板接入 DSH `webTerminals` Client 服务和 `TerminalView`，使用 xterm.js 6 + FitAddon 解析 ANSI/VT 输出、处理键盘输入、按 DSH 最大列/行限制同步尺寸，并增加中文/日文 IME 组合提交补偿。终端按 Session 保存独立视图身份，关闭时调用 DSH 官方 `webTerminals.close()` 清理视图绑定；Session 切换期间的异步关闭不会误清理新终端。IME 补偿、TUI 和不同浏览器输入法仍需真实 DSH 实机验收。
 - Git 面板通过 Session-scoped Host Remote 执行固定参数的只读 Git 命令，工作目录从 Host 当前 Session 的 `sandboxPolicy.resolve({ session }).workspaceRoot` 获取，展示分支、工作区状态、unstaged diff 和 staged diff。不会修改索引、工作树或 refs；Stage/Commit 暂未开放，因为普通 subprocess 未证明受 DSH per-call 文件沙箱约束。
-- Problems 面板从 CodeMirror 语言解析树提取语法错误，覆盖当前已加载的 JS/TS/JSX/TSX、JSON/JSONC、HTML/XML、CSS、Markdown、Python 语言模式，并显示行号/跳转；另显示保存冲突/保存错误。它不是编译器、类型检查器或 Lint，尚无语义诊断。
+- Problems 面板从 CodeMirror 语言解析树提取语法错误，覆盖 JS/TS/JSX/TSX、JSON/JSONC、HTML/XML、CSS、Markdown、Python、Java、Go、Rust、PHP、SQL、YAML；错误项显示行号/列号并跳转到对应位置，另显示保存冲突/保存错误。它不是编译器、类型检查器或 Lint，尚无语义诊断。
 - LSP 面板通过 Session-scoped Host Remote 调用 DSH `ctx.lsp.query()`，并从 Host 当前 Session 沙箱策略取得 workspace root，支持 Definition、References、Implementation 和 Hover。可按 [DSH 运行时集成指南](docs/DSH_RUNTIME_ACCEPTANCE.md#lsp-provider-配置) 安装并配置官方 `dsh-lsp-stdio` Provider；语言服务器仍由部署方安装/配置。DSH 0.4.0-rc.2 LSP seam 没有 Diagnostics 操作，因此 Problems 不会伪造 LSP 诊断。
 - 仍未完成：目录创建（固定 DSH FileSystem API 无 mkdir 原语）、经过沙箱和审批的 Git Stage/Commit、编译器/类型检查/Lint 级 Problems 诊断、LSP Diagnostics（上游 seam 不支持）、Provider 自动安装/语言服务器安装、Trajectory、完整动态状态消息本地化，以及真实 DSH Host/Client 实机验收。
 
