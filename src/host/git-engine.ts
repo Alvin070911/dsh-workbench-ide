@@ -178,7 +178,9 @@ export class WorkspaceGitController{
    GIT_AUTHOR_NAME:identity.authorName,GIT_AUTHOR_EMAIL:identity.authorEmail,
    GIT_COMMITTER_NAME:identity.authorName,GIT_COMMITTER_EMAIL:identity.authorEmail,
   };
-  const commitTreeArgs=['-c','commit.gpgSign=false','commit-tree',treeId,...current.head?['-p',current.head]:[],'-F','-'];
+  const commitTreeArgs=['-c','commit.gpgSign=false','commit-tree',treeId];
+  if(current.head)commitTreeArgs.push('-p',current.head);
+  commitTreeArgs.push('-F','-');
   const commitObject=await access.run(commitTreeArgs,{
    write:true,stdin:identity.message+'\n',extraEnv:env,timeoutMs:10_000,maxBytes:16*1024,
   });
