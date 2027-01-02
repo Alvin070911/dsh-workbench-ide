@@ -8,6 +8,7 @@ export interface EditorAdapter {
   setLineWrapping(enabled: boolean): void;
   focus(): void;
   selectLine(line: number): void;
+  selectPosition(line:number,column:number):void;
   getCursorPosition(): { line: number; character: number };
   getSyntaxDiagnostics(): Array<{line:number;column:number;message:string}>;
   undo(): void;
@@ -43,6 +44,19 @@ async function languageExtension(path: string): Promise<Extension | undefined> {
         return (await import('@codemirror/lang-markdown')).markdown();
       case 'py':
         return (await import('@codemirror/lang-python')).python();
+      case 'java':
+        return (await import('@codemirror/lang-java')).java();
+      case 'go':
+        return (await import('@codemirror/lang-go')).go();
+      case 'rs':
+        return (await import('@codemirror/lang-rust')).rust();
+      case 'php':
+        return (await import('@codemirror/lang-php')).php();
+      case 'sql':
+        return (await import('@codemirror/lang-sql')).sql();
+      case 'yaml':
+      case 'yml':
+        return (await import('@codemirror/lang-yaml')).yaml();
       default:
         return undefined;
     }
@@ -89,6 +103,7 @@ export async function createEditor(
     getCursorPosition: () => { const head=view.state.selection.main.head;const line=view.state.doc.lineAt(head);return {line:line.number-1,character:head-line.from}; },
     getSyntaxDiagnostics: () => collectSyntaxDiagnostics(view.state),
     selectLine: line => { const number=Math.max(1,Math.min(view.state.doc.lines,Math.floor(line)));const position=view.state.doc.line(number).from;view.dispatch({selection:{anchor:position},scrollIntoView:true}); },
+    selectPosition: (line,column) => { const number=Math.max(1,Math.min(view.state.doc.lines,Math.floor(line)));const target=view.state.doc.line(number);const position=Math.max(target.from,Math.min(target.to,target.from+Math.max(0,Math.floor(column)-1)));view.dispatch({selection:{anchor:position},scrollIntoView:true}); },
     undo: () => { void undo(view); },
     redo: () => { void redo(view); },
     destroy: () => view.destroy(),
