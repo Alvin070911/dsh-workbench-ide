@@ -37,7 +37,7 @@ function createHarness(options={}) {
         let exitCode=0,stdout='',stderr='';
         if(command==='--version')stdout='git version 2.44.0\n';
         else if(command==='rev-parse'&&args.includes('--show-toplevel'))stdout='/workspace\n'+state.gitDir+'\n';
-        else if(command==='rev-parse'&&args.includes('--verify'))stdout=state.head?state.head+'\n':'';
+        else if(command==='rev-parse'&&args.includes('--verify')){stdout=state.head?state.head+'\n':'';if(!state.head)exitCode=128;}
         else if(command==='status')stdout=state.status;
         else if(command==='symbolic-ref')stdout=state.branch?state.branch+'\n':'';
         else if(command==='diff')stdout=args.includes('--cached')?state.stagedDiff:state.diff;
