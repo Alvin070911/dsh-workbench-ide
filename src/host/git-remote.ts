@@ -11,6 +11,10 @@ export class WorkspaceGitService extends TypertRemoteService{
  constructor(ctx:Context){
   super(ctx,'workspaceGit');
   this.controller=new WorkspaceGitController(ctx as unknown as GitEngineContext);
+  ctx.inject(['sandbox'],scope=>{
+   this.controller.setSandbox(scope.sandbox as unknown as GitEngineContext['sandbox']);
+   scope.effect(()=>()=>this.controller.setSandbox(undefined),'workspace-git.sandbox-capability');
+  });
  }
  @Remote('inspect')
  async inspect(session:Session,signal?:AbortSignal):Promise<WorkspaceGitSnapshot>{
