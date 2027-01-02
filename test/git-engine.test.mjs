@@ -122,6 +122,8 @@ test('Stage approval is one-time, Session-bound and invalidated by changed Git s
   await assert.rejects(h.controller.stage(session,proposal.token),/expired or has already been used/);
   const another=await h.controller.prepareStage(session);
   await assert.rejects(h.controller.stage({id:'session-2'},another.token),/does not match this Session/);
+  const valid=await h.controller.stage(session,another.token);
+  assert.equal(valid.operation,'stage-all');
 });
 
 test('Stage denies partial sandbox enforcement and read-only Session policy',async()=>{
