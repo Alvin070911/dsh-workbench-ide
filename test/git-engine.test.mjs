@@ -20,6 +20,8 @@ function createHarness(options={}) {
   };
   const calls=[];
   const confined=[];
+  const approvalCalls=[];
+  const agent={session:{id:'session-1'}};
   let configMode=options.mode??'workspace-write';
   let enforcement=options.enforcement??'full';
   const getCommand=(argv)=>{
@@ -86,10 +88,12 @@ function createHarness(options={}) {
     sandboxPolicy:{
       resolve({session}){return{mode:configMode,workspaceRoot:'/workspace',sessionId:session.id};},
     },
+    approval:options.noApproval?undefined:{async request(request){approvalCalls.push(request);if(options.approvalError)throw options.approvalError;return options.approvalOutcome??'allowed-once';}},
+    agents:options.noAgents?undefined:{list(){return options.noAgent?[]:[agent];}},
   };
   return{
     controller:new WorkspaceGitController(context),
-    state,calls,confined,
+    state,calls,confined,approvalCalls,
     setMode(value){configMode=value;},
     setEnforcement(value){enforcement=value;},
   };
@@ -97,34 +101,46 @@ function createHarness(options={}) {
 
 const session={id:'session-1'};
 
-test('Stage requires full process sandboxing and confines the actual git add command',async()=>{
+test('Stage requires native DSH approval and fully confined tracked-file staging',async()=>{
   const h=createHarness();
   const proposal=await h.controller.prepareStage(session);
-  assert.equal(proposal.action,'stage-all');
-  assert.equal(proposal.changedCount,2);
+  assert.equal(proposal.action,'stage-tracked');
+  assert.equal(proposal.changedCount,1);
+  assert.match(proposal.status,/\\?\\? notes.txt/);
+  await assert.rejects(h.controller.stage(session,proposal.token),/not been approved/);
+  assert.equal(h.calls.some(call=>call.argv.includes('add')),false);
+  await h.controller.approveStage(session,proposal.token);
+  assert.equal(h.approvalCalls.length,1);
+  assert.equal(h.approvalCalls[0].toolName,'workspaceGit.stage');
+  assert.match(h.approvalCalls[0].reason,/State fingerprint/);
   const result=await h.controller.stage(session,proposal.token);
   assert.equal(result.operation,'stage-all');
   assert.equal(result.snapshot.stagedDiff,stagedDiff);
   const add=h.calls.find(call=>call.argv.includes('add'));
   assert.ok(add,'expected git add to run');
-  assert.ok(h.confined.length>=2,'preflight and mutation are both confined');
+  assert.ok(add.argv.includes('--update'),'Stage must not add untracked files without a content preview');
+  assert.ok(!add.argv.includes('--all'));
+  assert.ok(h.confined.length>=3,'preflight, approval preflight and mutation are all confined');
   assert.ok(h.confined.every(x=>x.policy.mode==='workspace-write'));
   assert.ok(h.confined.every(x=>x.policy.workspaceRoot==='/workspace'));
   assert.ok(h.confined.every(x=>!('additionalWritableRoots'in x.policy)));
   assert.equal(add.env.GIT_OPTIONAL_LOCKS,undefined);
+  await assert.rejects(h.controller.stage(session,proposal.token),/expired or has already been used/);
 });
 
-test('Stage approval is one-time, Session-bound and invalidated by changed Git state',async()=>{
+test('Stage approval is Session-bound, revalidates content and cannot be replayed',async()=>{
   const h=createHarness();
   const proposal=await h.controller.prepareStage(session);
+  await assert.rejects(h.controller.approveStage({id:'session-2'},proposal.token),/does not match this Session/);
   h.state.diff+='changed after preview';
-  await assert.rejects(h.controller.stage(session,proposal.token),/changed after approval/);
+  await assert.rejects(h.controller.approveStage(session,proposal.token),/changed after preview/);
   assert.equal(h.calls.some(call=>call.argv.includes('add')),false);
-  await assert.rejects(h.controller.stage(session,proposal.token),/expired or has already been used/);
+  h.state.diff=h.state.diff.replace('changed after preview','');
   const another=await h.controller.prepareStage(session);
-  await assert.rejects(h.controller.stage({id:'session-2'},another.token),/does not match this Session/);
+  await h.controller.approveStage(session,another.token);
   const valid=await h.controller.stage(session,another.token);
   assert.equal(valid.operation,'stage-all');
+  await assert.rejects(h.controller.stage(session,another.token),/expired or has already been used/);
 });
 
 test('Stage denies partial sandbox enforcement and read-only Session policy',async()=>{
@@ -151,6 +167,9 @@ test('Commit revalidates staged content, creates a commit object and compare-and
     message:'Test commit',authorName:'Example Author',authorEmail:'author@example.com',
   });
   assert.equal(proposal.action,'commit-staged');
+  await assert.rejects(h.controller.commit(session,proposal.token),/not been approved/);
+  await h.controller.approveCommit(session,proposal.token);
+  assert.equal(h.approvalCalls[0].toolName,'workspaceGit.commit');
   const result=await h.controller.commit(session,proposal.token);
   assert.equal(result.commit,NEW_HEAD);
   assert.equal(result.branch,'main');
@@ -166,6 +185,7 @@ test('Commit token is invalidated when the staged index or branch changes after 
   const proposal=await h.controller.prepareCommit(session,{
     message:'Test commit',authorName:'Example Author',authorEmail:'author@example.com',
   });
+  await h.controller.approveCommit(session,proposal.token);
   h.state.head='b'.repeat(40);
   await assert.rejects(h.controller.commit(session,proposal.token),/changed after approval/);
   assert.equal(h.calls.some(call=>call.argv.includes('commit-tree')),false);
@@ -183,6 +203,7 @@ test('Commit supports an unborn named branch without inventing a parent commit',
   const proposal=await h.controller.prepareCommit(session,{
     message:'Test commit',authorName:'Example Author',authorEmail:'author@example.com',
   });
+  await h.controller.approveCommit(session,proposal.token);
   const result=await h.controller.commit(session,proposal.token);
   assert.equal(result.commit,NEW_HEAD);
   const commitObject=h.calls.find(call=>call.argv.includes('commit-tree'));
@@ -191,4 +212,35 @@ test('Commit supports an unborn named branch without inventing a parent commit',
   assert.equal(commitObject.argv.includes('-p'),false);
   assert.ok(updateRef);
   assert.equal(updateRef.argv[updateRef.argv.indexOf('update-ref')+3],'0'.repeat(TREE.length));
+});
+
+test('Git mutations fail closed when DSH approval, Agent, or an answerer is unavailable',async()=>{
+  const noApproval=createHarness({noApproval:true});
+  const p1=await noApproval.controller.prepareStage(session);
+  await assert.rejects(noApproval.controller.approveStage(session,p1.token),/approval service and Agent Registry are unavailable/);
+  assert.equal(noApproval.calls.some(call=>call.argv.includes('add')),false);
+  const noAgent=createHarness({noAgent:true});
+  const p2=await noAgent.controller.prepareStage(session);
+  await assert.rejects(noAgent.controller.approveStage(session,p2.token),/No Agent is attached/);
+  const rejected=createHarness({approvalOutcome:'rejected'});
+  const p3=await rejected.controller.prepareStage(session);
+  await assert.rejects(rejected.controller.approveStage(session,p3.token),/rejected/);
+  const unavailable=createHarness({approvalOutcome:'unavailable'});
+  const p4=await unavailable.controller.prepareStage(session);
+  await assert.rejects(unavailable.controller.approveStage(session,p4.token),/No DSH approval answerer/);
+});
+
+test('Stage leaves untracked-only files untouched and rejects binary changes without approval',async()=>{
+  const untracked=createHarness({status:'## main\\n?? new.txt',diff:''});
+  await assert.rejects(untracked.controller.prepareStage(session),/no tracked changes/);
+  const binary=createHarness({diff:'Binary files a/archive.bin and b/archive.bin differ\\n'});
+  await assert.rejects(binary.controller.prepareStage(session),/Binary file changes cannot be staged/);
+  assert.equal(binary.approvalCalls.length,0);
+  assert.equal(binary.calls.some(call=>call.argv.includes('add')),false);
+});
+
+test('Commit refuses binary staged content before requesting native approval',async()=>{
+  const h=createHarness({status:'## main\\nM  archive.bin',diff:'',stagedDiff:'Binary files a/archive.bin and b/archive.bin differ\\n'});
+  await assert.rejects(h.controller.prepareCommit(session,{message:'Test commit',authorName:'Example Author',authorEmail:'author@example.com'}),/Binary staged changes cannot be committed/);
+  assert.equal(h.approvalCalls.length,0);
 });
