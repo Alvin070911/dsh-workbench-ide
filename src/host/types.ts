@@ -84,7 +84,7 @@ export interface WorkspaceGitSnapshot {
 export interface WorkspaceGitProposal {
   token:string;
   expiresAt:number;
-  action:'stage-all'|'commit-staged';
+  action:'stage-tracked'|'commit-staged';
   branch:string;
   changedCount:number;
   status:string;
