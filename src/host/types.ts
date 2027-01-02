@@ -79,3 +79,30 @@ export interface WorkspaceGitSnapshot {
   stagedDiff: string;
   truncated: boolean;
 }
+
+
+export interface WorkspaceGitProposal {
+  token:string;
+  expiresAt:number;
+  action:'stage-all'|'commit-staged';
+  branch:string;
+  changedCount:number;
+  status:string;
+  diff:string;
+  stagedDiff:string;
+}
+export interface WorkspaceGitStageResult {
+  operation:'stage-all';
+  stagedCount:number;
+  snapshot:WorkspaceGitSnapshot;
+}
+export interface WorkspaceGitCommitRequest {
+  message:string;
+  authorName:string;
+  authorEmail:string;
+}
+export interface WorkspaceGitCommitResult {
+  commit:string;
+  branch:string;
+  snapshot:WorkspaceGitSnapshot;
+}
