@@ -446,7 +446,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    gitBranch.textContent=gitSnapshot.isRepository?translate(currentLocale,'branchLabel')+(gitSnapshot.branch||translate(currentLocale,'detachedHead')):translate(currentLocale,'notRepository');
    gitOutput.textContent=!gitSnapshot.isRepository?'The Session working directory is not inside a Git repository.':gitView==='status'?gitSnapshot.status||translate(currentLocale,'workingTreeClean'):gitView==='diff'?gitSnapshot.diff||translate(currentLocale,'noUnstaged'):gitSnapshot.stagedDiff||translate(currentLocale,'noStaged');
    if(gitSnapshot.truncated)gitOutput.textContent+='\n\n['+translate(currentLocale,'outputTruncated')+']';
-   const hasChanges=String(gitSnapshot.status??'').split(/\\r?\\n/u).some((line:string)=>line.length>2&&!line.startsWith('##'));
+   const hasChanges=String(gitSnapshot.status??'').split(/\r?\n/u).some((line:string)=>line.length>2&&!line.startsWith('##')&&!line.startsWith('??'));
    gitStageButton.disabled=gitWriteBusy||!gitSnapshot.isRepository||gitSnapshot.truncated||!hasChanges;
    gitCommitButton.disabled=gitWriteBusy||!gitSnapshot.isRepository||gitSnapshot.truncated||!String(gitSnapshot.stagedDiff??'').trim();
   };
@@ -461,23 +461,24 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   };
   root.querySelector<HTMLButtonElement>('.dsh-wb-git-refresh')!.addEventListener('click',()=>void refreshGit());
   root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(button=>button.addEventListener('click',()=>{gitView=button.dataset.gitView as 'status'|'diff'|'staged';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));renderGit();}));
-  const setGitWriteBusy=(busy:boolean)=>{gitWriteBusy=busy;gitStageButton.disabled=busy||!gitSnapshot?.isRepository;gitCommitButton.disabled=busy||!gitSnapshot?.isRepository||!String(gitSnapshot?.stagedDiff??'').trim();};
+  const setGitWriteBusy=(busy:boolean)=>{gitWriteBusy=busy;const status=String(gitSnapshot?.status??'');const hasTracked=status.split(/\r?\n/u).some((line:string)=>line.length>2&&!line.startsWith('##')&&!line.startsWith('??'));gitStageButton.disabled=busy||!gitSnapshot?.isRepository||gitSnapshot.truncated||!hasTracked;gitCommitButton.disabled=busy||!gitSnapshot?.isRepository||gitSnapshot.truncated||!String(gitSnapshot?.stagedDiff??'').trim();};
   const prepareAndStage=async()=>{
    const sessionId=activeSessionId;
    const remote=ctx.remote?.workspaceGit;
    if(!sessionId){gitWriteState.textContent=translate(currentLocale,'selectSession');return;}
-   if(!remote||typeof remote.prepareStage!=='function'||typeof remote.stage!=='function'){gitWriteState.textContent=translate(currentLocale,'gitRemoteUnavailable');return;}
+   if(!remote||typeof remote.prepareStage!=='function'||typeof remote.approveStage!=='function'||typeof remote.stage!=='function'){gitWriteState.textContent=translate(currentLocale,'gitRemoteUnavailable');return;}
    const controller=track();setGitWriteBusy(true);gitWriteState.textContent=translate(currentLocale,'gitPreparingStage');
    try{
     const proposal=unwrapRemote<any>(await remote.prepareStage(sessionId,controller.signal));
     if(controller.signal.aborted||activeSessionId!==sessionId)return;
     gitSnapshot={...(gitSnapshot??{}),available:true,isRepository:true,branch:proposal.branch,status:proposal.status,diff:proposal.diff,stagedDiff:proposal.stagedDiff,truncated:false};
     gitView='diff';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
-    const detail=translate(currentLocale,'gitStageConfirm')+proposal.branch+'\n'+proposal.changedCount+' changed status entries.\n\n'+String(proposal.status??'')+'\n'+String(proposal.diff??'').slice(0,2500);
+    const detail=translate(currentLocale,'gitStageConfirm')+proposal.branch+'\n'+proposal.changedCount+' tracked changes will be staged; untracked files remain unstaged.\n\n'+String(proposal.status??'')+'\n'+String(proposal.diff??'').slice(0,2500);
     if(!window.confirm(detail)){gitWriteState.textContent='';return;}
     gitWriteState.textContent=translate(currentLocale,'gitPreparingStage');
-    requests.delete(controller);
-    const result=unwrapRemote<any>(await remote.stage(sessionId,proposal.token));
+    unwrapRemote<any>(await remote.approveStage(sessionId,proposal.token,controller.signal));
+    if(controller.signal.aborted||activeSessionId!==sessionId)return;
+    const result=unwrapRemote<any>(await remote.stage(sessionId,proposal.token,controller.signal));
     if(controller.signal.aborted||activeSessionId!==sessionId)return;
     gitSnapshot=result.snapshot;gitView='status';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
     gitWriteState.textContent=translate(currentLocale,'gitStaged');
@@ -488,7 +489,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    const sessionId=activeSessionId;
    const remote=ctx.remote?.workspaceGit;
    if(!sessionId){gitWriteState.textContent=translate(currentLocale,'selectSession');return;}
-   if(!remote||typeof remote.prepareCommit!=='function'||typeof remote.commit!=='function'){gitWriteState.textContent=translate(currentLocale,'gitRemoteUnavailable');return;}
+   if(!remote||typeof remote.prepareCommit!=='function'||typeof remote.approveCommit!=='function'||typeof remote.commit!=='function'){gitWriteState.textContent=translate(currentLocale,'gitRemoteUnavailable');return;}
    const request={message:gitCommitMessage.value,authorName:gitAuthorName.value,authorEmail:gitAuthorEmail.value};
    const controller=track();setGitWriteBusy(true);gitWriteState.textContent=translate(currentLocale,'gitPreparingCommit');
    try{
@@ -499,8 +500,9 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     const detail=translate(currentLocale,'gitCommitConfirm')+proposal.branch+'\n'+proposal.changedCount+' staged status entries.\n\n'+String(proposal.stagedDiff??'').slice(0,2500);
     if(!window.confirm(detail)){gitWriteState.textContent='';return;}
     gitWriteState.textContent=translate(currentLocale,'gitPreparingCommit');
-    requests.delete(controller);
-    const result=unwrapRemote<any>(await remote.commit(sessionId,proposal.token));
+    unwrapRemote<any>(await remote.approveCommit(sessionId,proposal.token,controller.signal));
+    if(controller.signal.aborted||activeSessionId!==sessionId)return;
+    const result=unwrapRemote<any>(await remote.commit(sessionId,proposal.token,controller.signal));
     if(controller.signal.aborted||activeSessionId!==sessionId)return;
     gitSnapshot=result.snapshot;gitView='status';root.querySelectorAll<HTMLButtonElement>('[data-git-view]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.gitView===gitView)));renderGit();
     gitCommitMessage.value='';
