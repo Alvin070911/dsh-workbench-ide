@@ -80,6 +80,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
   gitStageButton.textContent=translate(currentLocale,'gitStageAll');gitCommitButton.textContent=translate(currentLocale,'gitCommitStaged');
   gitCommitMessage.placeholder=translate(currentLocale,'gitCommitMessage');gitAuthorName.placeholder=translate(currentLocale,'gitAuthorName');gitAuthorEmail.placeholder=translate(currentLocale,'gitAuthorEmail');
   gitWriteNote.textContent=translate(currentLocale,'gitSandboxNote');
+  gitStageButton.disabled=true;gitCommitButton.disabled=true;
   let gitSnapshot:any;
   let gitView:'status'|'diff'|'staged'='status';
   let gitWriteBusy=false;
@@ -445,6 +446,8 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    gitBranch.textContent=gitSnapshot.isRepository?translate(currentLocale,'branchLabel')+(gitSnapshot.branch||translate(currentLocale,'detachedHead')):translate(currentLocale,'notRepository');
    gitOutput.textContent=!gitSnapshot.isRepository?'The Session working directory is not inside a Git repository.':gitView==='status'?gitSnapshot.status||translate(currentLocale,'workingTreeClean'):gitView==='diff'?gitSnapshot.diff||translate(currentLocale,'noUnstaged'):gitSnapshot.stagedDiff||translate(currentLocale,'noStaged');
    if(gitSnapshot.truncated)gitOutput.textContent+='\n\n['+translate(currentLocale,'outputTruncated')+']';
+   gitStageButton.disabled=gitWriteBusy||!gitSnapshot.isRepository;
+   gitCommitButton.disabled=gitWriteBusy||!gitSnapshot.isRepository||!String(gitSnapshot.stagedDiff??'').trim();
   };
   const refreshGit=async()=>{
    if(!activeSessionId){gitOutput.textContent=translate(currentLocale,'selectSession');return;}
