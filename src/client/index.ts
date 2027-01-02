@@ -98,17 +98,39 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
    terminalEpoch++;
    terminalUnsubscribe?.();terminalUnsubscribe=undefined;terminalDetach?.();terminalDetach=undefined;terminalResizeObserver?.disconnect();terminalResizeObserver=undefined;terminalDataSubscription?.dispose();terminalDataSubscription=undefined;terminalImeSubscription?.dispose();terminalImeSubscription=undefined;terminalGestureAbort?.abort();terminalGestureAbort=undefined;terminalFit?.dispose();terminalFit=undefined;terminalEmulator?.dispose();terminalEmulator=undefined;terminalView=undefined;terminalRevision=0;
   };
+  const fitTerminal=(view:any)=>{
+   if(!terminalEmulator||!terminalFit||terminalView!==view)return;
+   const state=view.state.getSnapshot();
+   if(!state.writable){if(state.info)terminalEmulator.resize(state.info.cols,state.info.rows);return;}
+   const environment=state.environment;
+   if(!environment||terminalScreen.clientWidth===0||terminalScreen.clientHeight===0)return;
+   const dimensions=terminalFit.proposeDimensions();
+   if(!dimensions)return;
+   const cols=Math.min(dimensions.cols,environment.maxCols);
+   const rows=Math.min(dimensions.rows,environment.maxRows);
+   if(cols<2||rows<1)return;
+   terminalEmulator.resize(cols,rows);
+   view.resize(cols,rows);
+  };
   const renderTerminal=(view:any)=>{
    if(!view||terminalView!==view)return;
    const state=view.state.getSnapshot();
    terminalState.textContent=state.phase+(state.error?': '+state.error:'');
+   if(terminalEmulator){
+    terminalEmulator.options.disableStdin=!state.writable;
+    if(!state.writable&&state.info)terminalEmulator.resize(state.info.cols,state.info.rows);
+    else if(state.writable)fitTerminal(view);
+   }
    const render=state.render;
    if(render&&render.revision!==terminalRevision){
     terminalRevision=render.revision;
     if(!terminalEmulator){view.acknowledge(render.revision);return;}
     const frame=render.frame;
-    if(frame.type==='snapshot'){terminalEmulator.reset();terminalEmulator.write(frame.screen,()=>view.acknowledge(render.revision));}
-    else terminalEmulator.write(frame.data,()=>view.acknowledge(render.revision));
+    if(frame.type==='snapshot'){
+     terminalEmulator.reset();
+     terminalEmulator.resize(frame.info.cols,frame.info.rows);
+     terminalEmulator.write(frame.screen,()=>{view.acknowledge(render.revision);if(view.state.getSnapshot().writable)fitTerminal(view);});
+    }else terminalEmulator.write(frame.data,()=>view.acknowledge(render.revision));
    }
   };
   const startTerminal=()=>{
@@ -131,7 +153,7 @@ export async function apply(ctx:any):Promise<()=>Promise<void>>{
     for(const type of ['keydown','beforeinput','paste','compositionend','drop','mousedown','touchstart'])terminalScreen.addEventListener(type,markGesture,{capture:true,passive:true,signal:terminalGestureAbort.signal});
     terminalDataSubscription=emulator.onData(data=>{const typed=performance.now()-terminalGestureAt<250&&!['\\x1b[I','\\x1b[O'].includes(data);view.write(data,typed);});
     terminalImeSubscription=observeImeCommits(emulator,terminalScreen);
-    const resize=()=>{if(terminalView!==view||!terminalFit||!terminalEmulator||terminalScreen.clientWidth===0||terminalScreen.clientHeight===0)return;try{terminalFit.fit();view.resize(terminalEmulator.cols,terminalEmulator.rows);}catch{/* The panel may be between hidden and visible layout states. */}};
+    const resize=()=>{if(terminalView!==view)return;try{fitTerminal(view);}catch{/* The panel may be between hidden and visible layout states. */}};
     terminalResizeObserver=new ResizeObserver(resize);terminalResizeObserver.observe(terminalScreen);requestAnimationFrame(resize);
     terminalUnsubscribe=view.state.subscribe(()=>renderTerminal(view));
     terminalDetach=view.mount();
