@@ -10,7 +10,7 @@ const stagedDiff='diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 10064
 function createHarness(options={}) {
   const state={
     branch:'main',
-    head:OLD_HEAD,
+    head:options.head??OLD_HEAD,
     status:options.status??'## main\n M src/a.ts\n?? notes.txt',
     diff:options.diff??'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n-old\n+new\n',
     stagedDiff:options.stagedDiff??'',
@@ -173,13 +173,13 @@ test('Commit token is invalidated when the staged index or branch changes after 
 });
 
 test('Stage denies worktree-specific Git clean filters when extensions.worktreeConfig is enabled',async()=>{
-  const h=createHarness({filters:'extensions.worktreeConfig\\n',worktreeFilters:'filter.custom.clean\\nfilter.custom.smudge\\n'});
+  const h=createHarness({filters:'extensions.worktreeConfig\n',worktreeFilters:'filter.custom.clean\nfilter.custom.smudge\n'});
   await assert.rejects(h.controller.prepareStage(session),/Worktree-specific Git filters are not allowed/);
   assert.equal(h.calls.some(call=>call.argv.includes('add')),false);
 });
 
 test('Commit supports an unborn named branch without inventing a parent commit',async()=>{
-  const h=createHarness({head:'',status:'## main\\nA  src/first.ts',diff:'',stagedDiff});
+  const h=createHarness({head:'',status:'## main\nA  src/first.ts',diff:'',stagedDiff});
   const proposal=await h.controller.prepareCommit(session,{
     message:'Test commit',authorName:'Example Author',authorEmail:'author@example.com',
   });
